@@ -13,13 +13,59 @@ const menu=$('#menuToggle'), media=$('#media'), join=$('#join'), player=$('#play
 function setMenu(open){menu.setAttribute('aria-expanded',String(open));$('#navigation').classList.toggle('open',open)}
 menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true');
 document.addEventListener('click',e=>{if(!menu.contains(e.target))setMenu(false)});
-$$('[data-step]').forEach(b=>b.onclick=()=>{
- slide=(slide+Number(b.dataset.step)+scenes.length)%scenes.length;
- const next=scenes[slide],img=$('#scene');
- img.classList.remove('changed');img.alt=captions[next];img.src='assets/'+next+'.jpg';
- img.onload=()=>img.classList.add('changed'); $('#num').textContent=pad(slide+1);
- $('#position').style.width=(slide+1)*25+'%';
+const film=$('#heroFilm'),motion=$('#motion');
+let stopped=reduce.matches,inFrame=!('IntersectionObserver' in window),blocked=false;
+function motionLabel(){
+ const running=slide===0&&!film.paused;
+ const label=running?'Приостановить фоновое видео':'Включить фоновое видео';
+ motion.setAttribute('aria-label',label);
+ motion.title=label;
+ motion.querySelector('use').setAttribute('href',running?'#pause':'#play');
+}
+function syncFilm(){
+ if(slide!==0||stopped||!inFrame||$('#homeView').hidden||media.open||join.open){
+  film.pause();
+  if(slide!==0)film.classList.remove('ready');
+ }else if(!blocked&&film.paused){
+  film.muted=true;
+  if(!film.hasAttribute('src'))film.src=film.dataset.src;
+  film.play().catch(err=>{
+   if(err.name!=='AbortError'&&film.paused){blocked=true;film.classList.remove('ready')}
+   motionLabel();
+  });
+ }
+ motionLabel();
+}
+film.addEventListener('playing',()=>{
+ if(slide!==0||stopped||!inFrame||$('#homeView').hidden||media.open||join.open){film.pause();return}
+ film.classList.add('ready');motionLabel()
 });
+film.addEventListener('pause',motionLabel);
+film.addEventListener('error',()=>{film.classList.remove('ready');motion.hidden=true});
+motion.hidden=false;
+if('IntersectionObserver' in window){
+ new IntersectionObserver(([entry])=>{inFrame=entry.isIntersecting;syncFilm()}).observe($('.hero'))
+}
+const dialogObserver=new MutationObserver(syncFilm);
+[media,join].forEach(el=>dialogObserver.observe(el,{attributes:true,attributeFilter:['open']}));
+reduce.addEventListener('change',()=>{stopped=reduce.matches;syncFilm()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){blocked=false;syncFilm()}});
+window.addEventListener('pageshow',syncFilm);
+function selectScene(index){
+ slide=(index+scenes.length)%scenes.length;
+ const next=scenes[slide],img=$('#scene');
+ img.classList.remove('changed');img.alt=captions[next];
+ img.onload=()=>img.classList.add('changed');img.src='assets/'+next+'.jpg';
+ $('#num').textContent=pad(slide+1);
+ $('#position').style.width=(slide+1)*25+'%';
+ syncFilm();
+}
+$$('[data-step]').forEach(b=>b.onclick=()=>selectScene(slide+Number(b.dataset.step)));
+motion.onclick=()=>{
+ stopped=slide===0&&!film.paused;
+ blocked=false;
+ if(slide!==0)selectScene(0);else syncFilm()
+};
 $('#photographs').innerHTML=photos.map((name,i)=>'<button class="photo" data-photo="'+i+'" aria-label="Увеличить фото. '+captions[name]+'"><img loading="lazy" src="assets/'+name+'.jpg" alt="'+captions[name]+'">'+icon('plus')+'</button>').join('');
 function showPhoto(i){
  watchMode=false;photo=(i+photos.length)%photos.length;const k=photos[photo];
@@ -30,15 +76,15 @@ function showPhoto(i){
 $$('[data-photo]').forEach(b=>b.onclick=()=>showPhoto(Number(b.dataset.photo)));
 function showVideo(full=false){
  watchMode=true;
- player.innerHTML='<video controls playsinline autoplay '+(full?'':'muted')+' poster="assets/'+(full?'swim':'team')+'.jpg" src="assets/'+(full?'film':'marsoc')+'.mp4"></video>'+
- '<div class="line"><span>'+(full?'Marine Raiders · Подводная подготовка, 01:14':'MARSOC · Фрагменты без звука, 00:25')+'</span><button class="textlink" id="switchVideo">'+(full?'Короткий ролик':'Второе видео со звуком')+icon('play')+'</button></div>';
+ player.innerHTML='<video controls playsinline autoplay muted poster="assets/'+(full?'swim':'team')+'.jpg" src="assets/'+(full?'film.mp4':'marsoc.mp4?v=3')+'"></video>'+
+ '<div class="line"><span>'+(full?'Marine Raiders · Подводная подготовка, 01:14':'MARSOC · Фрагменты без звука, 00:25')+'</span><button class="textlink" id="switchVideo">'+(full?'Короткий ролик':'Полное видео')+icon('play')+'</button></div>';
  $('#switchVideo').onclick=()=>showVideo(!full);
  if(!media.open)media.showModal();
  const v=$('#player video');
  v.play().catch(()=>{});
  v.onerror=()=>{v.outerHTML='<p style="padding:64px 32px"><a rel="noopener" target="_blank" href="https://www.dvidshub.net/video/'+(full?'939864/b-roll-marine-raiders-conduct-dive-training':'916194/marsoc-command-video')+'">Открыть видео на DVIDS ↗</a></p>'}
 }
-$$('[data-film]').forEach(b=>b.onclick=()=>showVideo(b.closest('.gallery')!==null));
+$$('[data-film]').forEach(b=>b.onclick=()=>showVideo(true));
 media.onclose=()=>{player.replaceChildren()};
 $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 [media,join].forEach(box=>box.addEventListener('click',e=>{
@@ -54,7 +100,7 @@ let session='',busy=false;
 function setStep(step){
  const submit=step===2;
  $('#fields').hidden=step!==1;$('#confirm').hidden=!submit;$('#done').hidden=step!==3;
- $('#joinTitle').textContent=['','Заявка на вступление','Проверьте Discord','Заявка принята'][step];
+ $('#joinTitle').textContent=['','Заявка на вступление','Проверьте Discord','Заявка отправлена'][step];
  form.hidden=step===3;form.elements.code.disabled=!submit;
  send.querySelector('span').textContent=submit?'Отправить заявку':'Получить код в Discord';
  feedback.textContent='';join.scrollTop=0;
@@ -67,7 +113,7 @@ $$('[data-join]').forEach(b=>b.onclick=()=>{
 $('.backToForm').onclick=()=>{if(!busy){session='';form.elements.code.value='';setStep(1)}};
 const messages={
  invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
- membership:'Убедитесь, что вы вступили в Discord RT, приняли правила и скопировали ID своего профиля.',
+ membership:'Не удалось отправить код. Проверьте свой Discord ID, вступите в RT, примите правила и разрешите личные сообщения. Если у вас уже есть доступ к игре, повторная заявка не нужна.',
  dm:'Включите личные сообщения от участников сервера RT. Запросить код повторно можно через 65 секунд.',
  member:'Похоже, у вас уже есть доступ. Если вам нужна помощь, напишите RT Team в Discord.',
  existing:'Анкета уже поступила. Дождитесь ответа в Discord. Повторная подача доступна через 12 часов после отправки и завершения проверки.',
@@ -193,6 +239,7 @@ function route(){
  const scrollToChapter=isBook&&id&&!reading.hidden;
  clearInterval(ticking);ticking=null;
  $('#homeView').hidden=isBook;reading.hidden=!isBook;
+ syncFilm();
  $$('#navigation a').forEach(a=>a.classList.toggle('active',a.hash==='#'+section));
  if(isBook){
   book(section,id);

@@ -10,19 +10,20 @@
 <meta property="og:image" content="https://colin-ru.github.io/rt-marsoc/assets/hero.jpg">
 <meta property="og:type" content="website">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zksrecaqanxufvhmyvid.supabase.co; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zksrecaqanxufvhmyvid.supabase.co; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>RT MARSOC — Marine Raiders | Arma 3</title>
 <link rel="preload" href="assets/hero.jpg" as="image">
 <link rel="preload" href="assets/anton-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 <script defer src="handbook.js"></script>
-<script defer src="site.js"></script>
+<script defer src="site.js?v=3"></script>
 </head>
 <body>
 <svg style="position:absolute;height:0;width:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
 <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19M13 4l8 8-8 8"/></symbol>
 <symbol id="out" viewBox="0 0 24 24"><path d="M4 20 20 4M5 4h15v15"/></symbol>
 <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 3.3v17.4L21 12z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 4h4v16H6zm8 0h4v16h-4z"/></symbol>
 <symbol id="close" viewBox="0 0 24 24"><path d="M4 4 20 20M4 20 20 4"/></symbol>
 <symbol id="tick" viewBox="0 0 24 24"><path d="m3 13 6 6L21 5"/></symbol>
 <symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 6 6"/></symbol>
@@ -46,6 +47,7 @@
  <div id="homeView">
   <section class="hero" aria-label="Marine Raiders">
    <img id="scene" class="scene" src="assets/hero.jpg" alt="Морской пехотинец на ночных учениях" fetchpriority="high">
+   <video id="heroFilm" class="scene" autoplay muted loop playsinline preload="none" poster="assets/hero.jpg" data-src="assets/marsoc.mp4?v=3" disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>
    <div class="lead block">
     <div class="kicker light">Arma 3 <b></b> Игровое подразделение</div>
     <h1>MARINE<br>RAIDERS</h1>
@@ -56,7 +58,8 @@
    </div>
    <div class="rail block">
     <a class="scroll" href="#about"><svg><use href="#arrow"/></svg> О проекте</a>
-    <div class="pager" aria-label="Фотографии"><span class="counter"><strong id="num">01</strong><span class="track"><i id="position"></i></span>04</span>
+    <div class="pager" role="group" aria-label="Фоновое видео и фотографии"><span class="counter"><strong id="num">01</strong><span class="track"><i id="position"></i></span>04</span>
+     <button id="motion" class="square" aria-label="Включить фоновое видео" hidden><svg aria-hidden="true"><use href="#play"/></svg></button>
      <button class="square prev" data-step="-1" aria-label="Предыдущий кадр"><svg><use href="#arrow"/></svg></button>
      <button class="square" data-step="1" aria-label="Следующий кадр"><svg><use href="#arrow"/></svg></button>
     </div>
@@ -82,7 +85,7 @@
   <section id="gallery" class="gallery block section">
    <div class="kicker">Галерея</div><div class="line"><h2>Marine Raiders</h2><button class="textlink" data-film>Смотреть видео <svg><use href="#play"/></svg></button></div>
    <div id="photographs"></div>
-   <p class="caption">Документальные фотографии USMC и MARSOC. <a href="assets/credits.md" target="_blank" rel="noopener">Авторы и источники</a></p>
+   <p class="caption">Документальные фотографии USMC и MARSOC. <a href="https://github.com/Colin-RU/rt-marsoc/blob/main/assets/credits.md" target="_blank" rel="noopener">Авторы и источники</a></p>
   </section>
  </div>
  <div id="reading" hidden></div>
@@ -96,7 +99,7 @@
 <dialog id="join" aria-labelledby="joinTitle">
  <button class="x square" data-close aria-label="Закрыть"><svg><use href="#close"/></svg></button>
  <div class="kicker">RT MARSOC <b></b> Arma 3</div><h2 id="joinTitle">Заявка на вступление</h2>
- <form id="candidate">
+ <form id="candidate" method="dialog">
  <div id="fields">
   <p>Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a> и разрешите личные сообщения от участников сервера.</p>
   <label>Игровой ник<input name="nick" required minlength="2" maxlength="40" placeholder="Например, Alex Reed" autocomplete="nickname"></label>
