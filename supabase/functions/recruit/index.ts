@@ -1,0 +1,139 @@
+import postgres from 'npm:postgres@3.4.7'
+const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:2,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
+const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(b=>b.toString(16).padStart(2,'0')).join('')
+import {processQueue} from "./review.ts"
+const guild='1247656799423824016'
+const origin='https://colin-ru.github.io'
+const links='https://colin-ru.github.io/rt-marsoc/'
+const out=(data:unknown,status=200)=>Response.json(data,{status,headers:{
+ 'Access-Control-Allow-Origin':origin, 'Access-Control-Allow-Headers':'Content-Type',
+ 'Access-Control-Allow-Methods':'POST, OPTIONS', 'Cache-Control':'no-store','Vary':'Origin',
+ 'X-Content-Type-Options':'nosniff'
+}})
+class Failure extends Error {constructor(public status:number,public code:string){super(code)}}
+function expect(ok:any,status=400,code='invalid'){if(!ok)throw new Failure(status,code)}
+async function vault(key:string){
+ const [row]=await sql`select decrypted_secret as v from vault.decrypted_secrets where name=${key} limit 1`
+ if(!row?.v) throw new Failure(503,"service")
+ return row.v as string
+}
+async function discordClient(){
+ const token=await vault('recruit-discord')
+ return async function discord(path:string,method='GET',body?:unknown):Promise<any>{
+  if(!path.startsWith('/')||path.includes('://'))throw new Error('bad route')
+  for(let n=0;n<3;n++){
+   const res=await fetch('https://discord.com/api/v10'+path,{method,headers:{
+     'User-Agent':'DiscordBot ('+links+', 1.0)','Content-Type':'application/json','Authorization':'Bot '+token,
+     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent("RT Military | MARSOC application")}: {})
+    },body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10500)})
+   const answer=await res.json().catch(()=>null)
+   if(res.ok) return answer
+   if(res.status===429 && n<2 && Number(answer?.retry_after)<4){
+    await new Promise(ok=>setTimeout(ok,100+Number(answer.retry_after)*1000)); continue
+   }
+   throw Object.assign(new Error('Discord request failed'),{status:res.status,code:answer?.code})
+  }
+ }
+}
+async function limit(k:string,n:number,seconds:number){
+ const rows=await sql`insert into private.throttle(k,until_at) values(${k},now()+${seconds}*interval '1 second')
+ on conflict(k) do update set n=case when throttle.until_at<=now() then 1 else throttle.n+1 end,
+ until_at=case when throttle.until_at<=now() then excluded.until_at else throttle.until_at end
+ where throttle.until_at<=now() or throttle.n < ${n} returning n`
+ expect(rows.length,429,'rate')
+}
+function clean(v:unknown,lo:number,hi:number){
+ expect(typeof v==='string')
+ const s=(v as string).replace(/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,' ').replace(/\s+/gu,' ').trim()
+ expect(s.length>=lo&&s.length<=hi)
+ return s
+}
+async function member(discord:any,id:string){
+ const m=await discord('/guilds/'+guild+'/members/'+id).catch((e:any)=>{
+  if(e.status===404||e.status===400)throw new Failure(400,'membership')
+  throw new Failure(503,'discord')
+ })
+ expect(m?.user?.id===id&&!m.user.bot&&!m.pending,400,'membership')
+ expect(!m.roles.some((r:string)=>['1247656799436537895','1300239324310143088','1581379884482306079','1247656799436537892','1302072054706606214','1247656799436537893'].includes(r)),409,'member')
+}
+const uidPattern=/^[1-9][0-9]{16,19}$/
+const proofPattern=/^[a-f0-9-]{36}$/
+async function verifySession(data:any,r:Request){
+ const pepper=await vault('recruit-pepper')
+ const ip=(r.headers.get('cf-connecting-ip')||r.headers.get('x-forwarded-for')?.split(',')[0]||'missing').trim()
+ const source=await digest(pepper+'|ip|'+ip)
+ const uid=String(data.uid||'')
+ expect(typeof data.uid==='string' && uidPattern.test(uid)&&BigInt(uid)<18446744073709551616n&&!data.website)
+ if(data.action==='code'){
+  await limit('source:'+source,9,1800)
+  await limit('all',180,3600)
+  await limit('cooldown:'+uid,1,65)
+  const discord=await discordClient()
+  // Do not disclose a person's application history or their role before proof of ownership.
+  try { await member(discord,uid) }
+  catch(e) {
+   if(e instanceof Failure && e.status<500)throw new Failure(400,'membership')
+   throw e
+  }
+  await limit('day:'+uid,5,86400)
+  const code=(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).toString().padStart(6,'0')
+  const sid=crypto.randomUUID()
+  const hash=await digest(pepper+'|'+uid+'|'+sid+'|'+code)
+  await sql`insert into private.challenges(id,uid,digest,expires) values(${sid},${uid},${hash},now()+interval '10 minutes')
+    on conflict(uid) do update set id=excluded.id,digest=excluded.digest,created_at=now(),expires=excluded.expires,attempts=0`
+  try{
+   const dm=await discord('/users/@me/channels','POST',{recipient_id:uid})
+   await discord('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC  /  Подтверждение заявки',description:'Код для сайта RT MARSOC — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не подавали заявку, игнорируйте это сообщение.',color:12523556}]})
+  }catch(e:any){
+   await sql`delete from private.challenges where id=${sid}`
+   throw new Failure(400,e.status===403?'membership':'discord')
+  }
+  return out({ok:true,session:sid})
+ }
+ expect(data.action==='submit'&&typeof data.session==='string'&&proofPattern.test(data.session)&&typeof data.code==='string'&&/^\d{6}$/.test(data.code)&&data.consent===true)
+ const sid=data.session,nick=clean(data.nick,2,40),experience=clean(data.experience,1,64),about=clean(data.about,10,420),schedule=clean(data.schedule,2,96)
+ expect(!/(https?:|discord\.gg|www\.|@everyone|@here)/i.test([nick,experience,about,schedule].join(' ')))
+ await limit('verify:'+source,40,1200)
+ const hash=await digest(pepper+'|'+uid+'|'+sid+'|'+data.code)
+ const [challenge]=await sql`update private.challenges set attempts=attempts+1 where uid=${uid} and id::text=${sid} and expires>now() and attempts<5 returning digest=${hash} ok`
+ expect(challenge?.ok,400,'code')
+ const discord=await discordClient()
+ await member(discord,uid)
+ const old=await sql`select 1 from private.forms where uid=${uid} and (status in ('pending','approving') or submitted_at>now()-interval '12 hours')`
+ if(old.length){
+  await sql`delete from private.challenges where id::text=${sid} and uid=${uid}`
+  throw new Failure(409,'existing')
+ }
+ const rows=await sql`with validated as (delete from private.challenges where id::text=${sid} and uid=${uid} and digest=${hash} and expires>now() returning uid)
+   insert into private.forms(uid,nick,experience,about,schedule)
+   select uid,${nick},${experience},${about},${schedule} from validated on conflict do nothing returning id`
+ expect(rows.length===1,409,'existing')
+ // Durable DB job also retries if this runtime stops.
+ const task=processQueue(sql,discord).catch(()=>console.warn('queue retry pending'))
+ if(typeof (globalThis as any).EdgeRuntime!=='undefined') (globalThis as any).EdgeRuntime.waitUntil(task)
+ else await task
+ return out({ok:true,ref:rows[0].id.slice(0,8).toUpperCase()})
+}
+Deno.serve(async r=>{
+ try{
+  if(r.method==='OPTIONS')return out({ok:true})
+  const url=new URL(r.url)
+  if(r.method==='GET' && url.pathname.endsWith('/health'))return out({ready:true})
+  expect(r.method==='POST',405,'method')
+  if(url.pathname.endsWith('/queue')){
+   const auth=r.headers.get('x-rt-cron')
+   expect(auth && auth.length===96 && await digest(auth)===await digest(await vault('recruit-cron')),403,'forbidden')
+   const discord=await discordClient()
+   return out({ok:true,work:await processQueue(sql,discord)})
+  }
+  expect(r.headers.get('origin')===origin,403,'origin')
+  expect(r.headers.get('content-type')?.split(';')[0]==='application/json' && Number(r.headers.get('content-length')||99999)<6500,400)
+  const data=await r.json().catch(()=>null)
+  expect(data && (data.action==='code'||data.action==='submit'))
+  return await verifySession(data,r)
+ }catch(e){
+  if(e instanceof Failure) return out({error:e.code},e.status)
+  console.warn('RT request failed')
+  return out({error:'service'},503)
+ }
+})
