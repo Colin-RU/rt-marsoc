@@ -61,8 +61,7 @@ async function membership(api:any,uid:string) {
  const m=await api('/guilds/'+guild+'/members/'+uid).catch((e:any)=>{throw new Failure(e.status===404?403:503,e.status===404?'membership':'discord')})
  expect(m?.user?.id===uid&&!m.user.bot&&!m.pending&&Array.isArray(m.roles),403,'membership')
  const staff=staffIDs.some(x=>m.roles.includes(x))
- expect(staff||players.some(x=>m.roles.includes(x)),403,'membership')
- return {uid,staff}
+ return {uid,staff,canUpload:staff||players.some(x=>m.roles.includes(x))}
 }
 async function login(r:Request,data:any){
  const uid=data.uid
@@ -85,7 +84,7 @@ async function login(r:Request,data:any){
   try{
    const dm=await api('/users/@me/channels','POST',{recipient_id:uid})
    expect(dm?.type===1&&dm.recipients?.length===1&&dm.recipients[0].id===uid&&/^\d{17,20}$/.test(dm.id))
-   await api('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC · Вход в галерею',description:'Ваш код — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не входили в галерею, проигнорируйте сообщение.',color:12523556}]})
+   await api('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC · Вход на сайт RT',description:'Ваш код — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не запрашивали вход на сайт, проигнорируйте сообщение.',color:12523556}]})
   }catch(e:any){
    await sql`delete from private.gallery_codes where sid=${sid}`
    throw new Failure(400,e.status===403?'dm':'discord')
@@ -97,19 +96,36 @@ async function login(r:Request,data:any){
  const hash=await digest(pepper+'|media|'+uid+'|'+data.session+'|'+data.code)
  const [verified]=await sql`update private.gallery_codes set attempts=attempts+1 where uid=${uid} and sid=${data.session} and expires>now() and attempts<5 returning digest=${hash} as ok`
  expect(verified?.ok,400,'code')
- const {staff}=await membership(api,uid)
+ const {staff,canUpload}=await membership(api,uid)
  const token=crypto.randomUUID()+crypto.randomUUID(),key=await digest(token)
  const used=await sql`with challenge as (delete from private.gallery_codes where uid=${uid} and sid=${data.session} and digest=${hash} and expires>now() returning uid)
  insert into private.gallery_sessions(uid,digest,expires) select uid,${key},now()+interval '60 minutes' from challenge returning uid`
  expect(used.length===1,400,'code')
- return out({ok:true,token,staff})
+ return out({ok:true,token,staff,canUpload})
 }
-async function session(r:Request){
+async function session(r:Request, requireUpload=true){
  const token=r.headers.get('x-rt-session')
  if(!token||!/^[-a-f0-9]{72}$/.test(token))throw new Failure(401,'expired')
  const [sess]=await sql`select uid from private.gallery_sessions where digest=${await digest(token)} and expires>now()`
  expect(sess,401,'expired')
- return membership(await discordClient(),sess.uid)
+ const user=await membership(await discordClient(),sess.uid)
+ if(requireUpload) expect(user.canUpload,403,'forbidden')
+ return user
+}
+const studyFiles=["library-v1/acre152.png","library-v1/ambush.jpg","library-v1/comms.jpg","library-v1/cqb.jpg","library-v1/debrief.jpg","library-v1/field.jpg","library-v1/map.jpg","library-v1/recovery.jpg","library-v1/start.jpg","library-v1/team.jpg","library-v1/transport.jpg"]
+async function library(r:Request){
+ const user=await session(r,false)
+ const [row]=await sql`select payload from private.course_library where id='rt'`
+ expect(row,503,'service')
+ const signed=await storage.createSignedUrls(studyFiles,3600)
+ expect(!signed.error && signed.data?.length===studyFiles.length,503,'service')
+ const images: Record<string,string>={}
+ for(const file of signed.data||[]){
+  expect(file.path&&file.signedUrl,503,'service')
+  images[file.path!.split('/').pop()!.split('.')[0]]=file.signedUrl
+ }
+ const content=typeof row.payload==='string'?JSON.parse(row.payload):row.payload
+ return out({ok:true,staff:user.staff,canUpload:user.canUpload,library:{...content,images}})
 }
 type User={uid:string,staff:boolean}
 const kind=(mime:string)=>mime.startsWith('video/')?'video':'image'
@@ -256,6 +272,13 @@ async function serve(r:Request){
    return await list(action,undefined,offset)
   }
   if(action==='code'||action==='verify')return await login(r,data)
+  if(action==='library')return await library(r)
+  if(action==='logout'){
+   const token=r.headers.get('x-rt-session')
+   expect(token&&/^[-a-f0-9]{72}$/.test(token),401,'expired')
+   await sql`delete from private.gallery_sessions where digest=${await digest(token!)}`
+   return out({ok:true})
+  }
   const user=await session(r)
   if(action==='pending'||action==='mine')return await list(action,user)
   await decide(user,action,data.id)

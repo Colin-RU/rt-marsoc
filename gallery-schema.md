@@ -1,8 +1,17 @@
-# Галерея RT
+# Галерея и учебные материалы RT
 
 Справочная копия конфигурации для нового проекта. В рабочем проекте настройка уже выполнена. Для работы нужны закрытая схема private, таблица ограничений и секреты в Vault из [основной схемы](schema.md). В Storage используется закрытое хранилище `rt-community` с ограничением в 24 МиБ и типами image/png, image/jpeg, image/webp, video/mp4 и video/webm.
 
+Пакет глав, планов занятий и тестов хранится в поле `payload` записи `rt` таблицы `private.course_library`. В объекте используются ключи `guide`, `training` и `tests`. Изображения хранятся в `rt-community/library-v1`. Действие `library` проверяет членство в Discord и возвращает материалы с временными ссылками. Действие `logout` завершает сеанс.
+
 ```sql
+create table private.course_library(
+  id text primary key check (id = 'rt'),
+  payload jsonb not null check (jsonb_typeof(payload)='object'),
+  updated_at timestamptz not null default now()
+);
+alter table private.course_library enable row level security;
+revoke all on private.course_library from public, anon, authenticated;
 create table private.gallery_codes(
  uid text primary key, sid uuid unique not null, digest text not null, expires timestamptz not null, attempts smallint not null default 0
 );

@@ -38,7 +38,7 @@ create or replace function private.run_recruit_queue() returns bigint language s
  body:='{}'::jsonb,timeout_milliseconds:=55000)
 $$;
 revoke all on function private.run_recruit_queue() from public,anon,authenticated;
-select cron.schedule('rt-recruit-check','* * * * *',$$
+select cron.schedule('rt-recruit-check','10 seconds',$$
  select private.run_recruit_queue() where exists (select 1 from private.forms where status in ('pending','approving') or (status in ('approved','rejected') and review_state->>'closed'='false'))
 $$);
 select cron.schedule('rt-recruit-retention','21 * * * *',$$

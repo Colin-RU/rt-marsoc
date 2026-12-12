@@ -26,7 +26,7 @@ const neutral = (done: boolean) => payload({
   color: done ? 0x64748b : 0xb32034,
   title: done ? "RT MARSOC · Заявка рассмотрена" : "RT MARSOC · Новая заявка с сайта",
   description: done ? "Рассмотрение завершено." :
-    "Сотрудники RT Team и старше могут открыть анкету в личных сообщениях. Нажмите 🔎 и подождите до минуты. Разрешите личные сообщения от участников сервера.",
+    "Сотрудники RT Team и старше могут открыть анкету в личных сообщениях. Нажмите 🔎. Бот проверяет реакции каждые 10 секунд. Разрешите личные сообщения от участников сервера.",
 })
 function field(value: unknown) {
   // A candidate cannot inject mentions, markdown, links or additional control text.
@@ -48,7 +48,7 @@ function application(f: any, conflict = false) {
       { name: "Время для игры", value: field(f.schedule) },
       { name: "О себе", value: field(f.about) },
     ],
-    footer: {text: "Решение проверяется раз в минуту. Действует первый подтверждённый ответ."},
+    footer: {text: "Бот проверяет решение каждые 10 секунд. Действует первый подтверждённый ответ."},
   })
 }
 async function post(api: Discord, channel: string, data: any, key: string) {
