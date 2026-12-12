@@ -9,3 +9,9 @@ node_modules/
 *.zip
 supabase/.temp/
 supabase/.branches/
+/manual.js
+/handbook.js
+/assets/guide/
+/library.json
+/private-study/
+quiz-*.json

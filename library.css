@@ -44,3 +44,28 @@
 .flags .flag-green{--flag:#247450}.flags .flag-yellow{--flag:#ecc232}.flags .flag-red{--flag:#c72736}.flags .flag-black{--flag:#1b1b1e}
 @media(max-width:730px){.catalog #indexLinks:not(.expanded) .bookSource{display:none}}
 @media(max-width:550px){.flags div{display:block}.flags dd{margin:4px 0 0 21px}.rankrows dt,.rankrows dd{overflow-wrap:anywhere}}
+
+#memberAccess{font:600 15px/1.3 var(--cond);text-transform:uppercase;letter-spacing:.045em;min-height:44px}
+#memberAccess:hover{color:#ffa5a8}#accessNotice{padding:9px 5%;font-size:15px;color:white;background:#24272c;text-align:center;position:sticky;top:var(--head);z-index:5}
+#retryStudy{text-decoration:underline;text-underline-offset:3px;margin-left:10px}
+.rangerNote{font:550 14px/1.4 var(--cond);letter-spacing:.065em;text-transform:uppercase;color:#962034;display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:9px}
+.rangerNote span{color:#54585e}
+.testLink{background:#191b1e;color:white;display:flex;align-items:center;justify-content:space-between;gap:18px 22px;flex-wrap:wrap;padding:24px;margin-top:22px}
+.testLink strong{font-size:18px;line-height:1.28}.testLink small{display:block;color:#dbdce0;margin-top:5px;font-size:15px}
+.testLink .btn{height:48px;gap:18px;padding-inline:20px}
+.catalogueTests{padding-block:46px 86px}.catalogueTests ol{padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6%;list-style:none}
+.catalogueTests li{border-bottom:1px solid #c9c7c1}
+.catalogueTests a{height:100%;padding:23px 10px 24px;display:grid;grid-template-columns:36px 1fr 23px;align-items:center;gap:16px;text-decoration:none}
+.catalogueTests a:hover,.catalogueTests a:focus-visible{background:#e8e6e1}.catalogueTests a:hover svg{translate:3px}.catalogueTests svg{width:21px;color:#a4141e}
+.testNo{font:550 22px var(--cond);color:#ab1523}.testName strong{font-size:clamp(17px,1.42vw,22px);line-height:1.25;display:block}.testName small{font-size:14px;display:block;color:#56585a;margin-top:6px}
+.testpage h1{font-size:clamp(32px,3.8vw,60px);margin:28px 0 22px;overflow-wrap:anywhere;line-height:1.1}
+.testpage .quiz h2{font:650 clamp(20px,2vw,26px)/1.32 var(--body);letter-spacing:-.02em;text-transform:none;outline:none}
+.testpage .reviewAnswer{margin-top:22px;padding-top:20px;border-top:1px solid #ffffff44;line-height:1.45}
+.testpage .reviewAnswer p{font-size:16px;margin-top:7px}.testpage .reviewAnswer p:first-of-type{color:#ffb6b9}.testpage .reviewAnswer p:nth-of-type(2){color:#a1e1ba}
+.testpage .quiz .textlink{margin-top:26px}.testpage .answer{white-space:normal}.testpage .answer span{min-width:0;overflow-wrap:anywhere}
+.testnav button{scroll-margin-bottom:24px}
+@media(min-width:921px) and (max-width:1340px){nav{gap:17px}nav a{font-size:14px}.discord span{display:none}.topbar{gap:12px}.actions{gap:16px}.actions .btn{padding-inline:18px;gap:16px}}
+@media(max-width:980px) and (min-width:921px){.actions .discord{display:none}}
+@media(max-width:780px){.catalogueTests ol{grid-template-columns:1fr}.catalogueTests{padding-block:16px 52px}.catalogueTests a{padding:18px 2px;gap:10px;grid-template-columns:30px 1fr 22px}.testLink{padding:20px}.testLink .btn{width:100%}}
+@media(max-width:510px){#memberAccess{font-size:13px}.actions{gap:11px}.actions .btn{padding-inline:12px}.testpage .label,.testpage .textlink{font-size:13px}.testpage .answer{padding:12px;gap:11px}}
+@media(max-width:380px){.actions .btn svg{display:none}.topbar{gap:5px}.brand{font-size:16px}.actions{gap:8px}.brand .patch{width:26px}.brand small{font-size:7px}.actions .btn{padding-inline:10px}}

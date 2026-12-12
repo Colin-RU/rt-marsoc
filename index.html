@@ -4,9 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0b">
-<meta name="description" content="RT MARSOC — русскоязычное игровое сообщество Arma 3. Сюжетные операции Marine Raiders, методичка, планы тренировок и заявка на вступление.">
+<meta name="description" content="RT MARSOC — русскоязычное игровое сообщество Arma 3. Сюжетные операции Marine Raiders, галерея участников и заявка на вступление.">
 <meta property="og:title" content="RT MARSOC — Marine Raiders | Arma 3">
-<meta property="og:description" content="Сыграйте в команде. Изучите методичку, выберите тренировку и присоединяйтесь к RT.">
+<meta property="og:description" content="Знакомьтесь с Marine Raiders в Arma 3. Смотрите кадры наших игр и присоединяйтесь к RT.">
 <meta property="og:image" content="https://colin-ru.github.io/rt-marsoc/assets/hero.jpg">
 <meta property="og:type" content="website">
 <meta name="referrer" content="no-referrer">
@@ -17,13 +17,11 @@
 <link rel="stylesheet" href="style.css?v=4">
 <link rel="stylesheet" href="lesson-images.css?v=4">
 <link rel="stylesheet" href="community.css?v=4">
-<link rel="stylesheet" href="library.css?v=5">
-<script defer src="handbook.js?v=5"></script>
-<script defer src="manual.js?v=5"></script>
-<script defer src="lesson-images.js?v=4"></script>
-<script defer src="site.js?v=5"></script>
+<link rel="stylesheet" href="library.css?v=6">
+<script defer src="lesson-images.js?v=6"></script>
+<script defer src="site.js?v=6"></script>
 <script defer src="gallery.js?v=4"></script>
-<script defer src="community.js?v=4"></script>
+<script defer src="community.js?v=6"></script>
 </head>
 <body>
 <svg style="position:absolute;height:0;width:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -41,15 +39,17 @@
  <div class="topbar">
   <a class="brand" href="#home" aria-label="RT MARSOC, главная"><span class="patch" aria-hidden="true"></span><span>RT MARSOC<small>ARMA 3 UNIT</small></span></a>
   <nav id="navigation" aria-label="Главное меню">
-   <a href="#about">О проекте</a><a href="#guide">Методичка</a><a href="#training">Тренировки</a><a href="#tests">Тесты</a><a href="#gallery">Галерея</a>
+   <a href="#about">О проекте</a><a data-members hidden href="#guide">Методичка</a><a data-members hidden href="#training">Тренировки</a><a data-members hidden href="#tests">Тесты</a><a href="#gallery">Галерея</a>
   </nav>
   <div class="actions">
    <a class="discord" href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener" aria-label="Discord проекта RT"><img src="assets/discord.svg" alt="" width="24" height="24"><span>Discord</span></a>
+   <button id="memberAccess" type="button">Войти</button>
    <button class="btn red" data-join>Вступить <svg><use href="#out"/></svg></button>
    <button id="menuToggle" aria-controls="navigation" aria-expanded="false" aria-label="Меню"><i></i><i></i></button>
   </div>
  </div>
 </header>
+<div id="accessNotice" role="status" hidden><span></span> <button type="button" id="retryStudy" hidden>Повторить</button></div>
 <main id="content" tabindex="-1">
  <div id="homeView">
   <section class="hero" aria-label="Marine Raiders">
@@ -78,11 +78,11 @@
     <div class="kicker">О проекте</div>
     <h2>Одна команда.<br>Общая задача.</h2>
     <p>RT MARSOC объединяет игроков Arma 3, которым нравится проходить миссии вместе. Ведущий задаёт обстановку, а ваши решения меняют ход истории.</p>
-    <p>Начните с вводной тренировки. За 45 минут вы проверите сборку, освоитесь в лобби и научитесь держать связь со своим звеном. Предыдущий опыт в Arma 3 не обязателен для занятий.</p>
+    <p>Играете в Arma 3 впервые? Поможем установить сборку и настроить связь. Если вы уже в нашем Discord, нажмите «Войти» и введите код из личного сообщения бота.</p>
     <a class="textlink" href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">Перейти в Discord <svg><use href="#out"/></svg></a>
    </div>
   </section>
-  <section class="learning"><div class="block section">
+  <section class="learning" data-members hidden><div class="block section">
    <div class="kicker">Подготовка</div><h2>До первой операции</h2>
    <div class="tiles">
     <a class="tile" href="#guide"><img loading="lazy" src="assets/team.jpg" alt=""><div><small>Материалы RT</small><h3>Методичка</h3><span>Структура, курсы и радиосвязь</span></div><svg><use href="#arrow"/></svg></a>

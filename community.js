@@ -4,9 +4,11 @@
   const allowed=['image/jpeg','image/png','image/webp','video/mp4','video/webm'];
   const labels={upload:'Загрузить', mine:'Мои материалы', pending:'На проверке'};
   const states={approved:'Опубликовано', pending:'На проверке', rejected:'Отклонено'};
+  const uploadAccess='Загружать материалы могут участники с ролью «Игрок RT» или USMC и администрация RT.';
+  const reviewAccess='Проверять публикации могут участники RT Team и старшие администраторы.';
   const errors={
     invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
-    membership:'Проверьте Discord ID и примите правила сервера RT. Для входа нужна роль «Игрок RT», USMC или права администрации RT Team и выше.',
+    membership:'Проверьте Discord ID. Для входа нужно состоять на сервере RT в Discord и принять его правила.',
     dm:'Разрешите личные сообщения от участников сервера RT, затем запросите новый код.',
     code:'Код не подошёл или истёк. Проверьте шесть цифр либо запросите новый код.',
     rate:'Слишком много попыток. Повторите позже.',
@@ -35,19 +37,22 @@
   const main=dialog('rtCommunity','Материалы сообщества RT');
   const promptBox=dialog('rtConfirm','Подтверждение действия');
   const viewer=dialog('rtPreview','Просмотр материала');
-  main.innerHTML=`<div class="cm-top"><div class="kicker">RT MARSOC <b></b> Галерея</div>
+  main.innerHTML=`<div class="cm-top"><div class="kicker">RT MARSOC <b></b> <span class="cm-scope">Галерея</span></div>
       <button type="button" class="cm-logout" hidden>Выйти</button>
       <button type="button" class="square cm-x" aria-label="Закрыть галерею">${icon('close')}</button></div>
       <div class="cm-wrap"><h2 id="cm-title"></h2>
       <div role="tablist" aria-label="Материалы сообщества" class="cm-tabs" hidden></div>
       <div id="cm-notice" role="status" aria-live="polite"></div><div id="cm-panel"></div></div>`;
   const panel=id('cm-panel'), message=id('cm-notice'), tabs=main.querySelector('.cm-tabs');
-  const logout=main.querySelector('.cm-logout');
+  const logout=main.querySelector('.cm-logout'), memberAccess=id('memberAccess');
   let auth=null, challenge=null, tab='upload', busy=false, expiresTimer, serial=0, previewURL;
   const active=()=>Boolean(auth && auth.until>Date.now());
   const isStaff=()=>active() && auth.staff===true;
   const atReview=()=>location.hash==='#gallery/review';
   const clearReview=()=>{if(atReview()) history.replaceState(history.state,'','#gallery')};
+  function updateAccess(){
+    if(memberAccess)memberAccess.textContent=active()?'Выйти':'Войти';
+  }
   function notice(text='',warning=false){
     message.classList.toggle('cm-warning',warning);
     message.textContent=text;
@@ -58,7 +63,10 @@
     if(el===main&&previewURL){URL.revokeObjectURL(previewURL);previewURL=null}
   }
   function endSession(expired=false){
+    if(auth)void request({action:'logout'}).catch(()=>{});
     clearTimeout(expiresTimer);auth=null;challenge=null;serial++;
+    updateAccess();
+    window.RTStudy?.lock();
     if(promptBox.open)promptBox.close();
     if(viewer.open)viewer.close();
     stopMedia(main);panel.replaceChildren();
@@ -69,12 +77,12 @@
     const {file,title,guest=false}=options;
     const headers={'Content-Type':file?.type||'application/json'};
     if(!guest){
-      if(!active())throw Error('expired');
+      if(!auth||(!active()&&payload?.action!=='logout'))throw Error('expired');
       headers['X-RT-Session']=auth.token;
     }
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
     const response=await fetch(base+(file?'?upload=1':''),{
-      method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',
+      method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:payload?.action==='logout',
       signal:AbortSignal.timeout(file?150000:30000),headers,body:file||JSON.stringify(payload)
     }).catch(e=>{
       if(file&&e.name==='TimeoutError')throw Error('uploadTimeout');
@@ -85,8 +93,29 @@
       if(file)throw Error('uploadRate');
       if(payload?.action==='code')throw Error('codeRate')
     }
-    if(!response.ok||!data?.ok)throw Error(data?.error||'service');
+    if(!response.ok||!data?.ok)throw Object.assign(Error(data?.error||'service'),{status:response.status});
     return data;
+  }
+  async function loadLibrary(){
+    const session=auth;
+    if(!session)return null;
+    let result;
+    try{
+      result=await request({action:'library'});
+    }catch(e){
+      if(auth===session&&(e.status===401||e.status===403||e.message==='expired'))endSession(true);
+      return null;
+    }
+    if(auth!==session)return null;
+    if(!active()){endSession(true);return null}
+    const changed=['staff','canUpload'].some(k=>typeof result[k]==='boolean'&&session[k]!==result[k]);
+    if(changed){
+      for(const key of ['staff','canUpload'])if(typeof result[key]==='boolean')session[key]=result[key];
+      if(!session.staff&&promptBox.open)promptBox.close();
+      if(main.open&&tab!=='account'&&(!session.canUpload||tab==='pending'||tabs.hidden))switchTab(tab);
+      refresh();
+    }
+    return result.library??null;
   }
   function errorText(e){return e.name==='TimeoutError'?errors.timeout:Object.hasOwn(errors,e.message)?errors[e.message]:errors.service}
   function lock(value){
@@ -121,26 +150,33 @@
       } else notice(errorText(e),true);
     } finally {lock(false)}
   }
-  function resetUI(title){
+  function resetUI(title,showTabs=active()){
     serial++;stopMedia(main);main.scrollTop=0;notice();
-    main.classList.toggle('cm-auth',!active());
+    const account=tab==='account';
+    main.setAttribute('aria-label',account?'Вход на сайт RT':'Материалы сообщества RT');
+    main.querySelector('.cm-scope').textContent=account?'Вход':'Галерея';
+    main.querySelector('.cm-x').setAttribute('aria-label',account?'Закрыть окно входа':'Закрыть галерею');
+    main.classList.toggle('cm-auth',!showTabs);
     id('cm-title').textContent=title;
-    tabs.hidden=logout.hidden=!active();
+    tabs.hidden=!showTabs;
+    logout.hidden=!active();
     panel.replaceChildren();
-    if(active()){
+    if(showTabs){
       panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','cm-tab-'+tab)
     }else{
+      tabs.replaceChildren();
       panel.removeAttribute('role');panel.removeAttribute('aria-labelledby')
     }
   }
   function login(previous=''){
     resetUI(challenge?'Проверьте Discord':'Вход через Discord');
     const who=challenge?.uid||previous;
+    const intro=tab==='account'?'Войти на сайт могут все участники Discord-сервера RT, которые приняли правила.':tab==='pending'?reviewAccess:uploadAccess;
     panel.innerHTML=`<form method="dialog" class="cm-login">
       ${challenge?`<p>Введите код из личного сообщения бота RT для профиля с ID <strong>${esc(who)}</strong>. Код действует 10 минут.</p>
         <label>Код подтверждения<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autocomplete="one-time-code"></label>
         <button type="button" class="cm-link cm-back">Изменить ID или запросить код ещё раз</button>`:
-        `<p>${tab==='pending'?'Проверять публикации могут участники RT Team и старшие администраторы.':'Загружать материалы могут участники с ролью «Игрок RT» или USMC и администрация RT.'} Разрешите личные сообщения от участников сервера, чтобы получить код от бота.</p>
+        `<p>${intro} Разрешите личные сообщения от участников сервера, чтобы получить код от бота.</p>
         <label>Ваш Discord ID<input name="uid" inputmode="numeric" pattern="[1-9][0-9]{16,19}" maxlength="20" placeholder="17–20 цифр" value="${esc(who)}" required autocomplete="off"></label>
         <details><summary>Где найти Discord ID?</summary><p>В Discord включите «Настройки пользователя» → «Расширенные» → «Режим разработчика». В меню своего профиля выберите «Копировать ID пользователя».</p></details>`}
       <button class="btn red" type="submit">${challenge?'Подтвердить вход':'Получить код в Discord'}${icon('arrow')}</button>
@@ -161,8 +197,16 @@
         }
         const res=await request({action:'verify',...challenge,code:values.get('code')},{guest:true});
         if(typeof res.token!=='string'||!res.token)throw Error('service');
-        challenge=null;auth={token:res.token,staff:res.staff===true,until:Date.now()+3600000};
+        challenge=null;
+        const session={token:res.token,staff:res.staff===true,canUpload:res.canUpload===true,until:Date.now()+3600000};
+        auth=session;updateAccess();
         clearTimeout(expiresTimer);expiresTimer=setTimeout(()=>endSession(true),3600000);
+        window.RTStudy?.loading();
+        void loadLibrary().then(library=>{
+          if(auth!==session||!active())return;
+          if(library)window.RTStudy?.unlock(library);else window.RTStudy?.failed();
+        });
+        if(tab==='account'){main.close();return}
         refresh();switchTab(tab)
       },verifying?'Проверяем код…':'Запрашиваем код…');
     };
@@ -246,18 +290,23 @@
   }
 
   function switchTab(next,text=''){
+    if(!active()){endSession(true);return}
     const restricted=next==='pending'&&!isStaff();
-    if(restricted){next='mine';clearReview()}
     tab=next;
+    if(restricted||!auth.canUpload){
+      if(restricted)clearReview();
+      resetUI('Материалы сообщества',false);
+      notice([restricted&&reviewAccess,!auth.canUpload&&uploadAccess].filter(Boolean).join(' '),true);
+      return;
+    }
     resetUI('Материалы сообщества');
     tabs.innerHTML=Object.entries(labels).filter(([key])=>key!=='pending'||isStaff()).map(([key,name])=>
       `<button type="button" role="tab" data-tab="${key}" id="cm-tab-${key}" aria-controls="cm-panel" aria-selected="${key===tab}" tabindex="${key===tab?0:-1}">${name}</button>`).join('');
     for(const button of tabs.children)button.onclick=()=>{
       if(busy||tab===button.dataset.tab)return;
-      switchTab(button.dataset.tab);id('cm-tab-'+tab).focus()
+      switchTab(button.dataset.tab);id('cm-tab-'+tab)?.focus()
     };
-    if(restricted)notice('Проверка публикаций доступна только администрации RT. Здесь показаны ваши материалы.',true);
-    else if(text)notice(text);
+    if(text)notice(text);
     if(tab==='upload')upload();else list();
   }
   tabs.onkeydown=e=>{
@@ -352,7 +401,7 @@
     tab=next;
     if(active())switchTab(next);else login();
     if(!main.open)main.showModal();
-    (panel.querySelector('.cm-login input')||id('cm-tab-'+tab))?.focus();
+    (panel.querySelector('.cm-login input')||id('cm-tab-'+tab)||main.querySelector('.cm-x')).focus();
   }
   for(const d of [main,promptBox,viewer]){
     d.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
@@ -365,13 +414,16 @@
   main.querySelector('.cm-x').onclick=()=>main.close();
   main.onclose=()=>{
     if(main.open)return;
-    serial++;stopMedia(main);panel.replaceChildren();notice();clearReview();refresh()
+    serial++;stopMedia(main);panel.replaceChildren();notice();clearReview();refresh();
+    if(tab==='account'&&!active()&&/^#(guide|training|tests)(\/|$)/.test(location.hash))location.hash='#about'
   };
   viewer.onclose=()=>{if(!viewer.open){stopMedia(viewer);viewer.replaceChildren()}};
   promptBox.onclose=()=>{if(!promptBox.open)promptBox.replaceChildren()};
   logout.onclick=()=>{clearReview();tab='upload';endSession()};
+  memberAccess?.addEventListener('click',()=>{if(active())endSession();else open('account')});
+  updateAccess();
   window.RTGallery=Object.freeze({
-    isStaff,
+    isStaff,loadLibrary,
     moderate(mediaId){
       if(isStaff()&&typeof mediaId==='string'&&mediaId)decide('delete',mediaId)
     }

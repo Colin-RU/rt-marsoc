@@ -13,7 +13,7 @@
     field: ['Полевые учения. Виргиния, 2018', 'Морские пехотинцы идут по высокой траве у леса'],
     ambush: ['Сбор колонны перед выездом. Кэмп-Пендлтон, 2025', 'Участники учений у ряда машин на фоне холмов'],
     debrief: ['Разбор учений. Калифорния, 2026', 'Участники разбора просматривают записи в блокнотах'],
-    acre152: ['AN/PRC-152 в ACRE2. Клавиша PRE справа внизу меняет канал. Volume Controls слева регулирует громкость.',
+    acre152: ['Игровой интерфейс AN/PRC-152 в ACRE2.',
       'Игровое окно AN/PRC-152 с подписями элементов управления и дисплеем над клавиатурой']
   };
   const trainingImages = {
@@ -78,7 +78,7 @@
     photo.alt = alt;
     photo.loading = ui ? 'lazy' : 'eager';
     photo.onerror = () => wrap.remove();
-    photo.src = 'assets/guide/' + key + (ui ? '.png' : '.jpg');
+    photo.src = window.RT_IMAGES[key];
     button.onclick = () => openViewer(button, photo, caption);
     return wrap;
   }

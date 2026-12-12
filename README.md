@@ -1,8 +1,14 @@
 # RT MARSOC · Arma 3
 
-[Сайт проекта](https://colin-ru.github.io/rt-marsoc/) · [Методичка](https://colin-ru.github.io/rt-marsoc/#guide) · [Тренировки](https://colin-ru.github.io/rt-marsoc/#training) · [Тесты](https://colin-ru.github.io/rt-marsoc/#tests) · [Галерея](https://colin-ru.github.io/rt-marsoc/#gallery) · [Discord RT](https://discord.gg/Msqqs2XNNJ)
+[Сайт проекта](https://colin-ru.github.io/rt-marsoc/) · [Галерея](https://colin-ru.github.io/rt-marsoc/#gallery) · [Discord RT](https://discord.gg/Msqqs2XNNJ)
 
-Русскоязычный игровой проект Arma 3 о морских рейдерах. Сайт работает на GitHub Pages. В этой ветке находятся оформление, учебные материалы и медиа. Серверный код и инструкция для администрации хранятся в [ветке backend](https://github.com/Colin-RU/rt-marsoc/tree/backend).
+Русскоязычный игровой проект Arma 3 о морских рейдерах. Сайт работает на GitHub Pages. В этой ветке находятся оформление и публичные медиа. Серверный код и инструкция для администрации хранятся в [ветке backend](https://github.com/Colin-RU/rt-marsoc/tree/backend).
+
+## Как открыть материалы
+
+Гостям доступны «О проекте» и «Галерея». Вступите в Discord RT, примите правила, нажмите **Войти** и подтвердите свой Discord ID кодом из личного сообщения бота. Сеанс действует в текущей вкладке до часа или до перезагрузки. В меню появятся 11 глав методички, 5 тренировок и 11 тестов с 76 вопросами. В конце каждой главы есть ссылка на соответствующий тест.
+
+Учебные материалы и иллюстрации хранятся в закрытом разделе Supabase. Не добавляйте их в открытый репозиторий.
 
 ## Как вступить
 
@@ -29,9 +35,7 @@
 | --- | --- |
 | [index.html](index.html) | Главная страница и форма |
 | [style.css](style.css) | Оформление и мобильная вёрстка |
-| [manual.js](manual.js) | Десять глав по документам RT |
-| [handbook.js](handbook.js) | Дополнение об ACRE2 и пять отдельных планов занятий |
-| [lesson-images.js](lesson-images.js) | Фотографии глав и схема интерфейса ACRE2 |
+| [lesson-images.js](lesson-images.js) | Отображение иллюстраций после входа |
 | [community.js](community.js) и [gallery.js](gallery.js) | Вход, загрузка, проверка и показ работ участников |
 | [site.js](site.js) | Навигация, фоновое видео, галерея, таймер, отправка заявки |
 | [assets/credits.md](assets/credits.md) | Фотографии, эмблема, видео и авторы |
