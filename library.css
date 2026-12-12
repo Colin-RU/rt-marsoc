@@ -30,3 +30,17 @@
 .galleryActions{gap:14px;flex-direction:row-reverse;justify-content:start}.galleryActions button{font-size:13px}.galleryActions .btn{padding-inline:13px;gap:9px}.galleryActions .btn svg{width:15px}
 .testpage{padding-top:25px}.testnav .btn{font-size:14px;padding-inline:14px;gap:10px}.study article h2{overflow-wrap:anywhere}.lesson li{overflow-wrap:anywhere}.lesson .dialogue li{padding:14px;margin-right:4%}.lesson .dialogue li:nth-child(even){margin-left:4%}
 }
+
+.bookSource{font:550 14px/1.35 var(--cond);letter-spacing:.085em;text-transform:uppercase;color:#962034;margin:24px 8px 8px}
+.chapterLinks{margin:20px 0 0;font-size:16px;border-block:1px solid var(--rule)}
+.chapterLinks summary{cursor:pointer;padding:12px 0;font-weight:600}
+.chapterLinks summary::marker,.chapterLinks li::marker{color:#a4141e}
+.chapterLinks ol{margin:0;padding:0 12px 14px 28px}
+.chapterLinks a{display:block;color:#2c2d30;padding:6px 0 6px 5px;text-underline-offset:3px;text-decoration-color:#c3b9b9;line-height:1.35}
+.chapterLinks a:hover{color:#a4141e;text-decoration-color:currentColor}
+.lesson:focus{outline:none}.lesson:focus h3{box-shadow:inset 3px 0 var(--red);padding-left:12px}
+.flags{margin:18px 0 0}.flags div{display:grid;grid-template-columns:125px 1fr;gap:12px;line-height:1.55;border-top:1px solid var(--rule);padding:14px 0}
+.flags dd{margin:0;color:#393b3e}.flags dt{font-weight:600}.flags dt::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:10px;background:var(--flag);box-shadow:inset 0 0 0 1px #14151825}
+.flags .flag-green{--flag:#247450}.flags .flag-yellow{--flag:#ecc232}.flags .flag-red{--flag:#c72736}.flags .flag-black{--flag:#1b1b1e}
+@media(max-width:730px){.catalog #indexLinks:not(.expanded) .bookSource{display:none}}
+@media(max-width:550px){.flags div{display:block}.flags dd{margin:4px 0 0 21px}.rankrows dt,.rankrows dd{overflow-wrap:anywhere}}

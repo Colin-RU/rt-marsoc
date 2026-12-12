@@ -4,8 +4,7 @@ const icon=(name,cls='')=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pad=n=>String(n).padStart(2,'0');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const guide=[...window.RT_MANUAL], training=window.RT_TRAINING;
-guide.splice(guide.findIndex(v=>v.id==='comms')+1,0,window.RT_ACRE);
+const guide=[...window.RT_MANUAL,window.RT_ACRE], training=window.RT_TRAINING;
 let slide=0;
 const captions={hero:'Ночные учения морской пехоты США',coast:'Морские пехотинцы на побережье',team:'Учения Raven, Нэшвилл',hangar:'Совместные занятия в ангаре',training:'Учения в Южной Корее',climb:'Marine Raiders на морских учениях',dive:'Учения Caribbean Coastal Warrior',jump:'Учения в Филиппинском море',swim:'Центр подготовки Marine Raiders',course:'Занятия на базе Кэмп-Хансен'};
 const scenes=['hero','coast','team','jump'];
@@ -146,16 +145,24 @@ function lesson(obj){
  const para=t=>(t||'').split(/\n\n+/).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('');
  const rows=(s)=>{
   if(!s.items?.length)return '';
-  if(obj.id==='team'){
+  if(obj.id==='team'||['Позывные','Термины'].includes(s.title)){
    return '<dl class="rankrows">'+s.items.map(item=>{
     const [key,...v]=item.split(' — ');
     return '<div><dt>'+esc(key)+'</dt><dd>'+esc(v.join(' — '))+'</dd></div>'
    }).join('')+'</dl>'
   }
+  const status=['Потери','Оборудование','Боеприпасы'].includes(s.title);
+  if(status){
+   const palette={'Зеленый':'green','Желтый':'yellow','Красный':'red','Черный':'black'};
+   return '<dl class="flags">'+s.items.map(item=>{
+    const [key,...v]=item.split(' — ');
+    return '<div><dt class="flag-'+(palette[key]||'')+'">'+esc(key)+'</dt><dd>'+esc(v.join(' — '))+'</dd></div>'
+   }).join('')+'</dl>'
+  }
   const lines=obj.id==='comms'&&s.title.includes('Alpha');
   return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
  };
- return obj.sections.map(s=>'<section class="lesson"><h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+'</section>').join('')+
+ return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+(i+1)+'"><h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+'</section>').join('')+
  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'
 }
 function stages(obj){
@@ -191,6 +198,17 @@ const readingTabs=[['guide','Методичка'],['training','Трениров�
 function drawTabs(mode){
  return '<div class="readtabs" aria-label="Разделы подготовки">'+readingTabs.map(([k,label])=>'<a href="#'+k+'" '+(mode===k?'aria-current="page"':'')+'>'+label+'</a>').join('')+'</div>'
 }
+function chapterLinks(obj){
+ if(obj.sections.length<4)return '';
+ return '<details class="chapterLinks"><summary>В этой главе</summary><ol>'+obj.sections.map((s,i)=>
+  '<li><a href="#guide/'+obj.id+'/'+(i+1)+'">'+esc(s.title)+'</a></li>'
+ ).join('')+'</ol></details>'
+}
+function indexEntry(v,i,list,mode,n){
+ const heading=mode==='guide'&&v.source!==list[i-1]?.source?
+  '<div class="bookSource">'+esc(v.source)+'</div>':'';
+ return heading+'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#'+mode+'/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>'
+}
 function book(mode,id){
  const plan=mode==='training',list=plan?training:guide;
  const n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
@@ -198,13 +216,13 @@ function book(mode,id){
  const label=plan?'Занятие':'Раздел';
  document.title=obj.title+' | RT MARSOC';
  reading.innerHTML='<div class="bookCover '+(plan?'plans':'')+'"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>'+chapterTitle+'</h1><p>'+
- (plan?'Дополнительные занятия в Arma 3. Выберите план и запустите таймер. Программы из документов открываются в методичке.':'Учебные материалы RT. В оглавлении можно найти главу по названию или слову из текста.')+'</p>'+drawTabs(mode)+'</div></div>'+
- '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">'+(plan?'Планы занятий':'Содержание')+'</strong><small id="score"></small></div><progress id="progress" max="'+list.length+'" aria-label="Прогресс"></progress><label>'+icon('search')+'<input type="search" aria-label="Поиск по разделам" id="searchBox" placeholder="Поиск по '+(plan?'занятиям':'главам')+'"></label><div id="indexLinks">'+list.map((v,i)=>'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#'+mode+'/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>').join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p><button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#'+(plan?'guide/entry-course':'training')+'">'+(plan?'К исходной программе':'Перейти к тренировкам')+icon('arrow')+'</a></aside>'+
+ (plan?'Дополнительные занятия в Arma 3. Выберите план и запустите таймер. Программы из документов открываются в методичке.':'Выдержки из четырёх учебных документов RT. В оглавлении главы сгруппированы по источникам. В конце — дополнение по ACRE2 для Arma 3.')+'</p>'+drawTabs(mode)+'</div></div>'+
+ '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">'+(plan?'Планы занятий':'Содержание')+'</strong><small id="score"></small></div><progress id="progress" max="'+list.length+'" aria-label="Прогресс"></progress><label>'+icon('search')+'<input type="search" aria-label="Поиск по разделам" id="searchBox" placeholder="Поиск по '+(plan?'занятиям':'главам')+'"></label><div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,mode,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p><button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#'+(plan?'guide/entry-course':'training')+'">'+(plan?'К исходной программе':'Перейти к тренировкам')+icon('arrow')+'</a></aside>'+
  '<article tabindex="-1"><div class="kicker">'+label+' '+pad(n+1)+' <b></b> '+(plan?(obj.duration+' мин'):esc(obj.source))+'</div><h2>'+esc(obj.title)+'</h2>'+
  (plan?'<p style="margin-top:14px;font-weight:600">'+esc(obj.players)+'</p>':'')+
  (obj.id==='comms'?'<a class="textlink sublesson" href="#guide/acre">Как настроить AN/PRC-152 в ACRE2 '+icon('arrow')+'</a>':'')+
  (obj.id==='acre'?'<a class="textlink sublesson" href="#guide/comms">Радиопереговоры из методички SC '+icon('arrow')+'</a>':'')+
- '<p class="summary">'+esc(obj.lead)+'</p>'+
+ (plan?'':chapterLinks(obj))+'<p class="summary">'+esc(obj.lead)+'</p>'+
  (plan?stages(obj):lesson(obj))+
  (obj.id==='acre'?'<a class="textlink" href="#training/radio-lab">Практика связи в паре '+icon('arrow')+'</a>':'')+
  '<div class="line">'+(n?'<a class="textlink" href="#'+mode+'/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
@@ -229,6 +247,11 @@ function book(mode,id){
   links.forEach((a,i)=>{
    const v=list[i],txt=[v.title,v.source,v.lead,...(plan?v.stages:v.sections).flatMap(s=>[s.title,s.text,...(s.items||[])]),...(v.check||[])].join(' ').toLowerCase().replaceAll('ё','е');
    a.hidden=!txt.includes(q)
+  });
+  $$('#indexLinks .bookSource').forEach(label=>{
+   let a=label.nextElementSibling;
+   while(a?.matches('a[hidden]'))a=a.nextElementSibling;
+   label.hidden=!a?.matches('a')
   });
   $('#notfound').hidden=links.some(a=>!a.hidden)
  }
@@ -278,7 +301,7 @@ function testPage(){
  $('#resetTest').onclick=begin;begin()
 }
 function route(){
- const [section,id]=location.hash.slice(1).split('/');
+ const [section,id,part]=location.hash.slice(1).split('/');
  const isBook=['guide','training','tests'].includes(section);
  const scrollToChapter=isBook&&id&&!reading.hidden;
  clearInterval(ticking);ticking=null;
@@ -289,7 +312,11 @@ function route(){
   if(section==='tests'){testPage();window.scrollTo({top:0,behavior:'instant'});return}
   book(section,id);
   if(scrollToChapter||id){
-   requestAnimationFrame(()=>{const top=$('.study').getBoundingClientRect().top+window.scrollY-$('header').offsetHeight;
+   requestAnimationFrame(()=>{
+    if(!$('.study'))return;
+    const target=section==='guide'&&/^\d+$/.test(part)?document.getElementById('part-'+part):null;
+    if(target)target.focus({preventScroll:true});
+    const top=(target||$('.study')).getBoundingClientRect().top+window.scrollY-$('header').offsetHeight;
     window.scrollTo({top,behavior:'instant'})})
   }else window.scrollTo({top:0,behavior:'instant'})
  }else{
