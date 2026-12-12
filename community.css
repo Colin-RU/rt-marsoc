@@ -1,0 +1,96 @@
+.rtcm{--pad:clamp(20px,3vw,36px);width:min(920px,94vw);font:15px/1.5 var(--body);overflow:auto;overflow-wrap:anywhere;box-shadow:0 12px 72px #0005}
+.rtcm.cm-auth,#rtConfirm{width:min(520px,94vw)}
+.rtcm .cm-top,.rtcm .cm-large-title{display:flex;align-items:center;gap:22px;padding:14px var(--pad);background:var(--black);color:white}
+.rtcm .cm-top{position:sticky;top:0;z-index:2}
+.rtcm .cm-top .kicker{margin:0 auto 0 0;font-size:13px;letter-spacing:.14em}
+.rtcm .square{width:38px;height:38px}
+.rtcm .cm-logout{font:500 14px/1.2 var(--cond);text-transform:uppercase;letter-spacing:.06em;min-height:36px}
+.rtcm .cm-logout:hover,.rtcm .cm-logout:focus-visible{color:#ff858f}
+.rtcm .cm-wrap{padding:var(--pad)}
+.rtcm h2{font-size:clamp(32px,4vw,47px);line-height:1.13}
+.rtcm h3{font:650 18px/1.3 var(--body);text-transform:none;letter-spacing:-.02em}
+.rtcm .btn{width:100%;margin-top:20px;gap:16px;padding:0 15px;height:52px;font-size:15px;letter-spacing:.05em}
+.rtcm .btn svg{width:18px}
+.rtcm .cm-note{color:var(--grey);font-size:13px;line-height:1.5;margin-top:12px}
+.rtcm .cm-link,.rtcm summary{color:#a41622;font-weight:600;font-size:14px;cursor:pointer;text-align:left}
+.rtcm .cm-link:hover,.rtcm summary:hover{text-decoration:underline;text-underline-offset:.2em}
+.rtcm .cm-login>p:first-child{margin:18px 0 22px}
+.rtcm .cm-login .cm-note{text-align:center}
+.rtcm .cm-login details,.rtcm .cm-back{margin-top:12px}
+.rtcm .cm-login details p{font-size:14px;margin-top:8px}
+.rtcm input[name=code]{font-size:25px;letter-spacing:.38em}
+#cm-notice:not(:empty),#rtConfirm [role=alert]:not(:empty){border-left:3px solid #26774b;background:#e4ede3;margin-top:20px;padding:12px 14px;font-size:14px}
+#cm-notice.cm-warning:not(:empty),#rtConfirm [role=alert]:not(:empty){background:#f9e6e5;border-color:var(--red);color:#74131c}
+.rtcm .cm-tabs{display:flex;margin-top:18px;gap:28px;border-bottom:1px solid var(--rule)}
+.rtcm [role=tab]{padding:10px 0 12px;position:relative;font:600 16px/1.2 var(--cond);letter-spacing:.04em;text-transform:uppercase;color:var(--grey)}
+.rtcm [role=tab]:hover,.rtcm [role=tab][aria-selected=true]{color:var(--ink)}
+.rtcm [role=tab][aria-selected=true]:after{content:'';position:absolute;inset:auto 0 -1px;background:var(--red);height:3px}
+.rtcm .cm-upload,.rtcm .cm-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.rtcm .cm-upload{margin-top:26px;gap:var(--pad)}
+.rtcm .cm-data>label:first-child{margin:0}
+.rtcm .cm-data>p:not(.cm-note){font-size:14px;margin-top:15px}
+#cm-count{float:right;color:var(--grey);font-size:12px;font-weight:400}
+.rtcm .cm-data .agree{border-top:1px solid var(--rule);padding-top:15px;cursor:pointer}
+.rtcm .cm-select,.rtcm .cm-frame{width:100%;aspect-ratio:16/9}
+.rtcm .cm-select{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:180px;background:#eeede9;border:1px dashed #9d9da0;font-size:14px;color:var(--grey)}
+.rtcm .cm-select strong{font:600 21px/1.25 var(--cond);text-transform:uppercase;color:var(--ink)}
+.rtcm .cm-select:hover,.rtcm .cm-over .cm-select{background:white;border-color:var(--red)}
+.rtcm .cm-over .cm-frame{outline:2px solid var(--red)}
+.rtcm .cm-add{display:grid;place-items:center;width:44px;height:44px;background:var(--red);color:white;margin-bottom:8px}
+.rtcm .cm-frame,.rtcm .cm-large{display:grid;place-items:center;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);overflow:hidden;background:var(--black);color:#ccc;font-size:14px}
+.rtcm .cm-frame :is(img,video),.rtcm .cm-large :is(img,video){width:100%;height:100%;object-fit:contain}
+.rtcm .cm-filename,.rtcm .cm-listhead,.rtcm .cm-meta{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:var(--grey)}
+.rtcm .cm-filename{margin-top:10px}
+.rtcm .cm-filename button{flex-shrink:0}
+.rtcm .cm-listhead{margin-block:16px}
+.rtcm .cm-listhead button{min-height:32px}
+.rtcm .cm-empty{grid-column:1/-1;text-align:center;padding:clamp(28px,6vw,64px) 15px;background:#ebeae6}
+.rtcm .cm-empty p{margin:10px auto 0;max-width:45ch;color:var(--grey)}
+.rtcm .cm-empty button{margin-top:18px}
+.rtcm .cm-card{display:flex;flex-direction:column;background:#fff;border:1px solid var(--rule);padding-bottom:18px}
+.rtcm .cm-card>:not(.cm-frame){margin-inline:18px}
+.rtcm .cm-card img{cursor:zoom-in}
+.rtcm .cm-card .cm-meta{margin-top:16px;margin-bottom:9px}
+.rtcm .cm-state{display:flex;align-items:center;gap:7px}
+.rtcm .cm-state:before{content:'';background:currentColor;width:7px;height:7px}
+.rtcm .cm-approved{color:#246445}
+.rtcm .cm-pending{color:#855a10}
+.rtcm .cm-rejected{color:#ac1926}
+.rtcm .cm-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:20px}
+.rtcm .cm-action{min-height:40px;padding:8px 13px;border:1px solid var(--rule);font:500 14px/1.2 var(--cond);text-transform:uppercase;letter-spacing:.04em}
+.rtcm .cm-action:hover{border-color:var(--ink)}
+.rtcm .cm-view{margin-right:auto}
+.rtcm .cm-publish{color:white;background:var(--ink);border-color:var(--ink)}
+.rtcm .cm-publish:hover{background:#323438}
+.rtcm .cm-proceed,.rtcm [data-do=reject]:hover,.rtcm [data-do=delete]:hover{background:var(--red);border-color:var(--red);color:white}
+.rtcm .cm-proceed:hover{background:#a41622;border-color:#a41622}
+#rtConfirm p:not(:empty){margin-top:14px}
+#rtConfirm .cm-actions{justify-content:end}
+#rtPreview{width:min(1160px,94vw);color:white;background:var(--black)}
+#rtPreview .cm-large{height:min(73dvh,69vw);min-height:min(350px,64dvh)}
+#rtPreview .cm-large-title{justify-content:space-between}
+@media(max-width:790px){
+  .rtcm .cm-card>:not(.cm-frame){margin-inline:12px}
+  .rtcm .cm-action{padding:7px 10px;font-size:13px;letter-spacing:.02em}
+  .rtcm .cm-grid{gap:16px}
+}
+@media(max-width:690px){
+  .rtcm .cm-grid,.rtcm .cm-upload{grid-template-columns:minmax(0,1fr)}
+  .rtcm .cm-upload{margin-top:18px}
+  .rtcm .cm-tabs{gap:18px}
+  .rtcm [role=tab]{font-size:14px;letter-spacing:.015em}
+  .rtcm .cm-top{gap:16px;padding-block:10px}
+  .rtcm .cm-top .kicker{font-size:12px;letter-spacing:.08em;gap:10px}
+  .rtcm .cm-top .kicker:before{width:22px}
+}
+@media(max-width:420px){
+  .rtcm{--pad:15px}
+  .rtcm .cm-top .kicker:before{display:none}
+  .rtcm .cm-top{gap:10px}
+  .rtcm .cm-tabs{gap:12px}
+  .rtcm [role=tab]{font-size:13px}
+  .rtcm .btn{font-size:14px;gap:10px;letter-spacing:.025em}
+  .rtcm .cm-actions{gap:6px}
+  .rtcm .cm-action{padding:7px}
+  .rtcm .cm-meta{font-size:12px}
+}

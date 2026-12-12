@@ -1,0 +1,32 @@
+.readtabs{display:flex;flex-wrap:wrap;gap:clamp(12px,3vw,44px);margin-top:30px}
+.readtabs a{font:600 16px/1.3 var(--cond);text-transform:uppercase;letter-spacing:.055em;text-decoration:none;padding-block:9px;color:#dcdee2;border-bottom:3px solid transparent}
+.readtabs a[aria-current],.readtabs a:hover{color:white;border-color:#e6283f}
+.study article .lesson p{white-space:pre-line}.lesson p+p{margin-top:1em}.lesson h3{line-height:1.28}
+.rankrows{margin:18px 0 0}.rankrows div{display:grid;grid-template-columns:1fr 1.4fr;align-items:baseline;gap:16px;padding:12px 14px}
+.rankrows div:nth-child(odd){background:#eae8e2}
+.rankrows dt{font-weight:600}.rankrows dd{margin:0;color:#46474d}
+.lesson ul.dialogue{list-style:none;padding-left:0}.lesson .dialogue li{background:#e9e7e1;padding:16px 21px;border-left:3px solid #252932;margin-right:8%}
+.lesson .dialogue li:nth-child(even){margin-right:0;margin-left:8%;background:#eee5e4;border-left-color:#ac1525}
+.finished{border-top:1px solid var(--rule);padding-top:22px}
+.study .kicker{flex-wrap:wrap;row-gap:7px}.study .sublesson{line-height:1.5}
+.testpage{padding-block:52px 90px;max-width:860px}.testpage .textlink{margin:0}
+.testpage progress{width:100%;margin-top:14px;height:7px}.testpage button:disabled{opacity:1;cursor:default}
+.testpage .quiz h3{font-size:clamp(20px,3vw,27px);line-height:1.28;margin-bottom:24px}
+.testpage .quiz h2{margin-bottom:20px}.testpage .answer{align-items:baseline;line-height:1.45}
+.testnav{flex-wrap:wrap;gap:22px}
+.gallery .line{align-items:center;flex-wrap:wrap}.galleryActions{display:flex;align-items:center;gap:28px;flex-wrap:wrap}
+.galleryActions .textlink{margin:0}.galleryHint{max-width:64ch;margin-top:18px;color:#48494a}
+.gallery #photographs{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:30px}
+.shot{position:relative;min-width:0}.gallery .shot .photo{display:block;width:100%;aspect-ratio:16/10;grid-column:auto}
+.shot video,.shot img{width:100%;height:100%;object-fit:cover;pointer-events:none}
+.shot .photo:after{content:'';position:absolute;inset:30% 0 0;background:linear-gradient(transparent,#030407ca);pointer-events:none}
+.shot .photo svg,.shot .photo span{z-index:1}.shot .photo span{position:absolute;bottom:15px;left:18px;right:47px;font:550 15px/1.4 var(--body);color:white;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.shot .remove-public{position:absolute;top:10px;right:10px;background:#060709e6;color:#fff;padding:6px 12px;font-size:13px;z-index:2}
+.shot .remove-public:hover{background:#ad1326}#player span{overflow-wrap:anywhere}
+@media(min-width:921px) and (max-width:1200px){nav{gap:17px}nav a{font-size:14px}.discord span{display:none}.topbar{gap:12px}}
+@media(max-width:980px){.gallery #photographs{grid-template-columns:repeat(2,minmax(0,1fr))}.gallery .line{align-items:start;gap:22px}.gallery .shot:first-child{grid-column:span 2}.gallery .shot:first-child .photo{aspect-ratio:2.2}.galleryActions{gap:17px}}
+@media(max-width:660px){.readtabs a{font-size:14px;letter-spacing:.025em}.readtabs{margin-top:18px;gap:19px}.rankrows div{padding:10px;gap:9px;font-size:14px}
+.gallery #photographs{grid-template-columns:minmax(0,1fr);gap:10px}.gallery .shot:first-child{grid-column:auto}.gallery .shot:first-child .photo,.gallery .shot .photo{aspect-ratio:16/9}
+.galleryActions{gap:14px;flex-direction:row-reverse;justify-content:start}.galleryActions button{font-size:13px}.galleryActions .btn{padding-inline:13px;gap:9px}.galleryActions .btn svg{width:15px}
+.testpage{padding-top:25px}.testnav .btn{font-size:14px;padding-inline:14px;gap:10px}.study article h2{overflow-wrap:anywhere}.lesson li{overflow-wrap:anywhere}.lesson .dialogue li{padding:14px;margin-right:4%}.lesson .dialogue li:nth-child(even){margin-left:4%}
+}

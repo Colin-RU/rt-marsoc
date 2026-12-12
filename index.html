@@ -10,13 +10,20 @@
 <meta property="og:image" content="https://colin-ru.github.io/rt-marsoc/assets/hero.jpg">
 <meta property="og:type" content="website">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zksrecaqanxufvhmyvid.supabase.co; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://zksrecaqanxufvhmyvid.supabase.co; script-src 'self'; img-src 'self' data: blob: https://zksrecaqanxufvhmyvid.supabase.co; style-src 'self' 'unsafe-inline'; font-src 'self'; media-src 'self' blob: https://zksrecaqanxufvhmyvid.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
 <title>RT MARSOC — Marine Raiders | Arma 3</title>
 <link rel="preload" href="assets/hero.jpg" as="image">
 <link rel="preload" href="assets/anton-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css?v=3">
-<script defer src="handbook.js"></script>
-<script defer src="site.js?v=3"></script>
+<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="lesson-images.css?v=4">
+<link rel="stylesheet" href="community.css?v=4">
+<link rel="stylesheet" href="library.css?v=4">
+<script defer src="handbook.js?v=4"></script>
+<script defer src="manual.js?v=4"></script>
+<script defer src="lesson-images.js?v=4"></script>
+<script defer src="site.js?v=4"></script>
+<script defer src="gallery.js?v=4"></script>
+<script defer src="community.js?v=4"></script>
 </head>
 <body>
 <svg style="position:absolute;height:0;width:0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -34,7 +41,7 @@
  <div class="topbar">
   <a class="brand" href="#home" aria-label="RT MARSOC, главная"><span class="patch" aria-hidden="true"></span><span>RT MARSOC<small>ARMA 3 UNIT</small></span></a>
   <nav id="navigation" aria-label="Главное меню">
-   <a href="#about">О проекте</a><a href="#guide">Методичка</a><a href="#training">Тренировки</a><a href="#gallery">Галерея</a>
+   <a href="#about">О проекте</a><a href="#guide">Методичка</a><a href="#training">Тренировки</a><a href="#tests">Тесты</a><a href="#gallery">Галерея</a>
   </nav>
   <div class="actions">
    <a class="discord" href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener" aria-label="Discord проекта RT"><img src="assets/discord.svg" alt="" width="24" height="24"><span>Discord</span></a>
@@ -78,14 +85,18 @@
   <section class="learning"><div class="block section">
    <div class="kicker">Подготовка</div><h2>До первой операции</h2>
    <div class="tiles">
-    <a class="tile" href="#guide"><img loading="lazy" src="assets/team.jpg" alt=""><div><small>10 глав</small><h3>Методичка</h3><span>От первого входа до разбора игры</span></div><svg><use href="#arrow"/></svg></a>
+    <a class="tile" href="#guide"><img loading="lazy" src="assets/team.jpg" alt=""><div><small>Материалы RT</small><h3>Методичка</h3><span>Структура, курсы и радиосвязь</span></div><svg><use href="#arrow"/></svg></a>
     <a class="tile" href="#training"><img loading="lazy" src="assets/training.jpg" alt=""><div><small>5 занятий</small><h3>Тренировки</h3><span>Готовые планы с таймером для ведущего</span></div><svg><use href="#arrow"/></svg></a>
    </div>
   </div></section>
   <section id="gallery" class="gallery block section">
-   <div class="kicker">Галерея</div><div class="line"><h2>Marine Raiders</h2><button class="textlink" data-film>Смотреть видео <svg><use href="#play"/></svg></button></div>
+   <div class="kicker">Галерея RT <b></b> Arma 3</div>
+   <div class="line"><h2>Кадры сообщества</h2>
+    <div class="galleryActions"><button id="myMedia" class="textlink">Мои материалы</button><button id="contribute" class="btn red">Добавить материал <svg aria-hidden="true"><use href="#plus"/></svg></button></div>
+   </div>
+   <p class="galleryHint">Скриншоты и видео из наших игр. Новые работы появляются после проверки RT Team.</p>
    <div id="photographs"></div>
-   <p class="caption">Документальные фотографии USMC и MARSOC. <a href="https://github.com/Colin-RU/rt-marsoc/blob/main/assets/credits.md" target="_blank" rel="noopener">Авторы и источники</a></p>
+   <p class="caption" id="galleryStatus" role="status"></p><button class="textlink" hidden id="loadMore">Показать ещё</button>
   </section>
  </div>
  <div id="reading" hidden></div>
@@ -93,6 +104,7 @@
 </main>
 <footer><div class="block"><div class="line"><a class="brand" href="#home"><span class="patch" aria-hidden="true"></span><span>RT MARSOC<small>ARMA 3 UNIT</small></span></a><a class="textlink" href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">Discord <svg><use href="#out"/></svg></a></div>
 <p>RT MARSOC — неофициальный игровой проект Arma 3. Не связан с Корпусом морской пехоты США, MARSOC или Bohemia Interactive. Заявка относится только к игровому сообществу.</p>
+<p><a href="https://github.com/Colin-RU/rt-marsoc/blob/main/assets/credits.md" target="_blank" rel="noopener">Авторы фотографий, видео и иллюстраций</a></p>
 <p lang="en">The appearance of U.S. Department of War (DoW) visual information does not imply or constitute DoW endorsement.</p>
 </div></footer>
 <dialog id="media" aria-label="Медиагалерея"><button class="square x" data-close aria-label="Закрыть"><svg><use href="#close"/></svg></button><div id="player"></div></dialog>
@@ -101,7 +113,7 @@
  <div class="kicker">RT MARSOC <b></b> Arma 3</div><h2 id="joinTitle">Заявка на вступление</h2>
  <form id="candidate" method="dialog">
  <div id="fields">
-  <p>Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a> и разрешите личные сообщения от участников сервера.</p>
+  <p>Заявка для новичков. Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a> и разрешите личные сообщения. Если вы уже игрок или администратор, подавать заявку не нужно.</p>
   <label>Игровой ник<input name="nick" required minlength="2" maxlength="40" placeholder="Например, Alex Reed" autocomplete="nickname"></label>
   <label>Ваш Discord ID<input name="uid" required pattern="[1-9][0-9]{16,19}" inputmode="numeric" maxlength="20" placeholder="17–20 цифр" autocomplete="off"></label>
   <details><summary>Где найти Discord ID?</summary><p>В Discord откройте «Настройки пользователя» → «Расширенные» и включите режим разработчика. В меню своего профиля выберите «Копировать ID пользователя».</p></details>

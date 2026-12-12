@@ -4,11 +4,11 @@ const icon=(name,cls='')=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pad=n=>String(n).padStart(2,'0');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-const guide=window.RT_GUIDE, training=window.RT_TRAINING;
-let photo=0, slide=0, watchMode=false;
+const guide=[...window.RT_MANUAL], training=window.RT_TRAINING;
+guide.splice(guide.findIndex(v=>v.id==='comms')+1,0,window.RT_ACRE);
+let slide=0;
 const captions={hero:'Ночные учения морской пехоты США',coast:'Морские пехотинцы на побережье',team:'Учения Raven, Нэшвилл',hangar:'Совместные занятия в ангаре',training:'Учения в Южной Корее',climb:'Marine Raiders на морских учениях',dive:'Учения Caribbean Coastal Warrior',jump:'Учения в Филиппинском море',swim:'Центр подготовки Marine Raiders',course:'Занятия на базе Кэмп-Хансен'};
 const scenes=['hero','coast','team','jump'];
-const photos=['climb','swim','jump','course','dive','coast'];
 const menu=$('#menuToggle'), media=$('#media'), join=$('#join'), player=$('#player');
 function setMenu(open){menu.setAttribute('aria-expanded',String(open));$('#navigation').classList.toggle('open',open)}
 menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true');
@@ -66,16 +66,7 @@ motion.onclick=()=>{
  blocked=false;
  if(slide!==0)selectScene(0);else syncFilm()
 };
-$('#photographs').innerHTML=photos.map((name,i)=>'<button class="photo" data-photo="'+i+'" aria-label="Увеличить фото. '+captions[name]+'"><img loading="lazy" src="assets/'+name+'.jpg" alt="'+captions[name]+'">'+icon('plus')+'</button>').join('');
-function showPhoto(i){
- watchMode=false;photo=(i+photos.length)%photos.length;const k=photos[photo];
- player.innerHTML='<img src="assets/'+k+'.jpg" alt="'+captions[k]+'"><div class="line"><button class="square prev" aria-label="Назад">'+icon('arrow')+'</button><span>'+captions[k]+' · '+pad(photo+1)+' / 06</span><button class="square next" aria-label="Вперёд">'+icon('arrow')+'</button></div>';
- $('#player .prev').onclick=()=>showPhoto(photo-1);$('#player .next').onclick=()=>showPhoto(photo+1);
- if(!media.open)media.showModal()
-}
-$$('[data-photo]').forEach(b=>b.onclick=()=>showPhoto(Number(b.dataset.photo)));
 function showVideo(full=false){
- watchMode=true;
  player.innerHTML='<video controls playsinline autoplay muted poster="assets/'+(full?'swim':'team')+'.jpg" src="assets/'+(full?'film.mp4':'marsoc.mp4?v=3')+'"></video>'+
  '<div class="line"><span>'+(full?'Marine Raiders · Подводная подготовка, 01:14':'MARSOC · Фрагменты без звука, 00:25')+'</span><button class="textlink" id="switchVideo">'+(full?'Короткий ролик':'Полное видео')+icon('play')+'</button></div>';
  $('#switchVideo').onclick=()=>showVideo(!full);
@@ -93,7 +84,6 @@ $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
 }));
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape')setMenu(false);
- if(media.open&&!watchMode&&['ArrowLeft','ArrowRight'].includes(e.key))showPhoto(photo+(e.key==='ArrowRight'?1:-1))
 });
 const form=$('#candidate'), feedback=$('#feedback'), send=form.querySelector('button[type="submit"]');
 let session='',busy=false;
@@ -113,9 +103,9 @@ $$('[data-join]').forEach(b=>b.onclick=()=>{
 $('.backToForm').onclick=()=>{if(!busy){session='';form.elements.code.value='';setStep(1)}};
 const messages={
  invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
- membership:'Не удалось отправить код. Проверьте свой Discord ID, вступите в RT, примите правила и разрешите личные сообщения. Если у вас уже есть доступ к игре, повторная заявка не нужна.',
+ membership:'Проверьте ID своего профиля. Вступите в Discord RT и примите правила сервера, прежде чем получить код.',
  dm:'Включите личные сообщения от участников сервера RT. Запросить код повторно можно через 65 секунд.',
- member:'Похоже, у вас уже есть доступ. Если вам нужна помощь, напишите RT Team в Discord.',
+ member:'У вас уже есть доступ к сообществу. Игрокам RT, участникам USMC и администрации код для вступления не нужен. Для публикации откройте «Галерея» → «Добавить материал».',
  existing:'Анкета уже поступила. Дождитесь ответа в Discord. Повторная подача доступна через 12 часов после отправки и завершения проверки.',
  code:'Проверьте шесть цифр. Код действует 10 минут, доступно пять попыток. Можно вернуться к анкете и запросить новый.',
  rate:'Слишком много попыток. Между запросами кода должно пройти не меньше 65 секунд. Если лимит исчерпан, попробуйте позже.',
@@ -153,10 +143,20 @@ function checklist(obj){
  return '<div class="exercise"><h3>Проверка готовности</h3>'+obj.check.map((t,i)=>'<label class="check"><input type="checkbox" data-mark="'+obj.id+'-'+i+'" '+(get(obj.id+'-'+i)==='1'?'checked':'')+'><span>'+esc(t)+'</span></label>').join('')+'</div>'
 }
 function lesson(obj){
- return obj.sections.map(s=>'<section class="lesson"><h3>'+esc(s.title)+'</h3><p>'+esc(s.text)+'</p><ul>'+s.items.map(li=>'<li>'+esc(li)+'</li>').join('')+'</ul></section>').join('')+checklist(obj)+
- '<div class="exercise quiz"><h3>Проверьте себя</h3><p>'+esc(obj.quiz.q)+'</p>'+
- obj.quiz.answers.map((a,i)=>'<button class="answer" data-answer="'+i+'"><i>'+pad(i+1)+'</i> '+esc(a)+'</button>').join('')+
- '<p id="explain" aria-live="polite"></p></div>'
+ const para=t=>(t||'').split(/\n\n+/).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('');
+ const rows=(s)=>{
+  if(!s.items?.length)return '';
+  if(obj.id==='team'){
+   return '<dl class="rankrows">'+s.items.map(item=>{
+    const [key,...v]=item.split(' — ');
+    return '<div><dt>'+esc(key)+'</dt><dd>'+esc(v.join(' — '))+'</dd></div>'
+   }).join('')+'</dl>'
+  }
+  const lines=obj.id==='comms'&&s.title.includes('Alpha');
+  return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
+ };
+ return obj.sections.map(s=>'<section class="lesson"><h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+'</section>').join('')+
+ '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'
 }
 function stages(obj){
  let time=0;
@@ -187,22 +187,31 @@ function prepareTimer(obj){
  };
  $('.reset').onclick=()=>{pause();total=0;draw();btn.textContent='Старт';$('#phase').textContent='Готовы к старту'}
 }
+const readingTabs=[['guide','Методичка'],['training','Тренировки'],['tests','Тесты']];
+function drawTabs(mode){
+ return '<div class="readtabs" aria-label="Разделы подготовки">'+readingTabs.map(([k,label])=>'<a href="#'+k+'" '+(mode===k?'aria-current="page"':'')+'>'+label+'</a>').join('')+'</div>'
+}
 function book(mode,id){
  const plan=mode==='training',list=plan?training:guide;
  const n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
  const chapterTitle=plan?'Тренировки':'Методичка';
- const label=plan?'Занятие':'Глава';
+ const label=plan?'Занятие':'Раздел';
  document.title=obj.title+' | RT MARSOC';
  reading.innerHTML='<div class="bookCover '+(plan?'plans':'')+'"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>'+chapterTitle+'</h1><p>'+
- (plan?'Пять планов для ведущего. Выберите занятие и запустите таймер. Активный этап подсветится.':'Десять глав для игры на сервере Arma 3. Изучите тему и ответьте на вопрос. Прогресс хранится в этом браузере.')+'</p></div></div>'+
- '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">'+(plan?'Планы занятий':'Содержание')+'</strong><small id="score"></small></div><progress id="progress" max="'+list.length+'" aria-label="Прогресс"></progress><label>'+icon('search')+'<input type="search" aria-label="Поиск по разделам" id="searchBox" placeholder="Поиск по '+(plan?'занятиям':'главам')+'"></label><div id="indexLinks">'+list.map((v,i)=>'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#'+mode+'/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>').join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p><button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#'+(plan?'guide':'training')+'">'+(plan?'Открыть методичку':'Перейти к тренировкам')+icon('arrow')+'</a></aside>'+
- '<article tabindex="-1"><div class="kicker">'+label+' '+pad(n+1)+' <b></b> '+(plan?(obj.duration+' мин'):obj.minutes+' мин чтения')+'</div><h2>'+esc(obj.title)+'</h2>'+
- (plan?'<p style="margin-top:14px;font-weight:600">'+esc(obj.players)+'</p>':'')+'<p class="summary">'+esc(obj.lead)+'</p>'+
+ (plan?'Дополнительные занятия в Arma 3. Выберите план и запустите таймер. Программы из документов открываются в методичке.':'Учебные материалы RT. В оглавлении можно найти главу по названию или слову из текста.')+'</p>'+drawTabs(mode)+'</div></div>'+
+ '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">'+(plan?'Планы занятий':'Содержание')+'</strong><small id="score"></small></div><progress id="progress" max="'+list.length+'" aria-label="Прогресс"></progress><label>'+icon('search')+'<input type="search" aria-label="Поиск по разделам" id="searchBox" placeholder="Поиск по '+(plan?'занятиям':'главам')+'"></label><div id="indexLinks">'+list.map((v,i)=>'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#'+mode+'/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>').join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p><button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#'+(plan?'guide/entry-course':'training')+'">'+(plan?'К исходной программе':'Перейти к тренировкам')+icon('arrow')+'</a></aside>'+
+ '<article tabindex="-1"><div class="kicker">'+label+' '+pad(n+1)+' <b></b> '+(plan?(obj.duration+' мин'):esc(obj.source))+'</div><h2>'+esc(obj.title)+'</h2>'+
+ (plan?'<p style="margin-top:14px;font-weight:600">'+esc(obj.players)+'</p>':'')+
+ (obj.id==='comms'?'<a class="textlink sublesson" href="#guide/acre">Как настроить AN/PRC-152 в ACRE2 '+icon('arrow')+'</a>':'')+
+ (obj.id==='acre'?'<a class="textlink sublesson" href="#guide/comms">Радиопереговоры из методички SC '+icon('arrow')+'</a>':'')+
+ '<p class="summary">'+esc(obj.lead)+'</p>'+
  (plan?stages(obj):lesson(obj))+
+ (obj.id==='acre'?'<a class="textlink" href="#training/radio-lab">Практика связи в паре '+icon('arrow')+'</a>':'')+
  '<div class="line">'+(n?'<a class="textlink" href="#'+mode+'/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
  '<a class="btn red" href="#'+(next?mode+'/'+next.id:plan?'guide':'training')+'">'+(next?(plan?'Следующее занятие':'Следующая глава'):plan?'К методичке':'К тренировкам')+icon('arrow')+'</a></div></article></div>';
+ window.renderLessonImages(obj,plan);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
- const isDone=v=>plan?v.check.every((_,i)=>get(v.id+'-'+i)==='1'):get('pass-'+v.id)==='1';
+ const isDone=v=>plan?v.check.every((_,i)=>get(v.id+'-'+i)==='1'):get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
   $('#progress').value=done;$('#score').textContent=done+' из '+list.length;
@@ -218,7 +227,7 @@ function book(mode,id){
   const q=search.value.toLowerCase().trim().replaceAll('ё','е');
   expand(Boolean(q));
   links.forEach((a,i)=>{
-   const v=list[i],txt=[v.title,v.short,v.lead,...(plan?v.stages:v.sections).flatMap(s=>[s.title,s.text,...(s.items||[])]),...v.check].join(' ').toLowerCase().replaceAll('ё','е');
+   const v=list[i],txt=[v.title,v.source,v.lead,...(plan?v.stages:v.sections).flatMap(s=>[s.title,s.text,...(s.items||[])]),...(v.check||[])].join(' ').toLowerCase().replaceAll('ё','е');
    a.hidden=!txt.includes(q)
   });
   $('#notfound').hidden=links.some(a=>!a.hidden)
@@ -226,22 +235,58 @@ function book(mode,id){
  search.oninput=filter;
  $$('.check input').forEach(el=>el.onchange=()=>{put(el.dataset.mark,el.checked?'1':'0');score()});
  if(plan)prepareTimer(obj);
- else $$('.answer').forEach(b=>b.onclick=()=>{
-  const yes=Number(b.dataset.answer)===obj.quiz.correct;
-  $$('.answer').forEach(el=>el.classList.remove('good','bad'));
-  b.classList.add(yes?'good':'bad');$('#explain').textContent=yes?'Верно. '+obj.quiz.why:'Попробуйте ещё раз. '+obj.quiz.why;
-  if(yes){put('pass-'+obj.id,'1');score()}
- });
+ if(matchMedia('(min-width:731px)').matches)requestAnimationFrame(()=>{
+  const listEl=$('.catalog'),a=links[n];if(listEl&&a.isConnected&&a.offsetTop+a.offsetHeight>listEl.clientHeight)listEl.scrollTop=a.offsetTop-listEl.clientHeight*.55
+ })
+}
+function testPage(){
+ const questions=[
+ ['Сколько звеньев входит в отделение в «Общей информации»?',['Одно','Два','Три'],1,'В состав отделения входят Fire team 1 и Fire team 2.','team'],
+ ['Кто входит в командование отделения по штатной структуре?',['Только командир','Командир и два командира звеньев','Командир, его помощник и санитар'],2,'В документе перечислены Squad leader, Assistant squad leader и Corpsman.','team'],
+ ['Что в программе начального курса стоит сразу после вводной части?',['Радиопереговоры','Взаимодействие с техникой','Порядок передвижения'],0,'Второй пункт программы — радиопереговоры.','entry-course'],
+ ['Какая пара позывных приведена в примере радиопереговоров из «Методички SC»?',['Штаб и Bravo 2','Штаб и Alpha 1-1','Alpha 1-1 и Bravo 1-2'],1,'В примере Штаб обращается к Alpha 1-1.','comms'],
+ ['Какой индекс в разделе «Позывные» методички SC закреплён за санитаром?',['1','2','3'],2,'В нумерации из этого раздела 3 — медик (санитар).','comms'],
+ ['Как называется доклад о боеготовности в материалах RT?',['ACEREP','ACRE2','CBA_A3'],0,'В материалах RT используется название ACEREP.','reports'],
+ ['Как открыть окно выбранной рации в стандартной раскладке ACRE2?',['Caps Lock','Ctrl + Alt + Caps Lock','Tab'],1,'Действие Open Active Radio открывает интерфейс выбранной рации. Сверьте клавиши в настройках дополнений.','acre'],
+ ['Что меняют кнопки PRE в игровом интерфейсе AN/PRC-152?',['Громкость местной речи','Канал TeamSpeak','Канал игровой рации'],2,'PRE переключает готовые каналы AN/PRC-152 в ACRE2.','acre']
+ ];
+ document.title='Тесты | RT MARSOC';
+ reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>Тесты</h1><p>Самопроверка по материалам RT и управлению ACRE2. Результат видите только вы.</p>'+drawTabs('tests')+'</div></div><div class="testpage block"><div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div><progress id="testProgress" max="'+questions.length+'" aria-label="Пройдено вопросов"></progress><section class="exercise quiz" id="testBody" aria-live="polite"></section><div class="line testnav"><a id="lessonRef" class="textlink"></a><button type="button" class="btn red" id="nextTest"></button></div></div>';
+ let i=0,correct=0;
+ const box=$('#testBody'),ref=$('#lessonRef'),next=$('#nextTest'),step=$('#stepTest'),progress=$('#testProgress');
+ function begin(){i=0;correct=0;show()}
+ function show(){
+  progress.value=i;
+  if(i===questions.length){
+   step.textContent='Готово';
+   box.innerHTML='<h2>Верно '+correct+' из '+questions.length+'</h2><p>Вопросы можно пройти повторно в любом порядке чтения глав.</p>';
+   ref.href='#guide';ref.textContent='Открыть методичку';next.hidden=false;next.textContent='Повторить';next.onclick=begin;return
+  }
+  const [q,options,yes,explain,key]=questions[i];
+  step.textContent='Вопрос '+(i+1)+' из '+questions.length;
+  ref.href='#guide/'+key;ref.textContent='К материалу';
+  next.hidden=true;next.textContent=i===questions.length-1?'Показать результат':'Следующий вопрос';
+  next.onclick=()=>{i++;show()};
+  box.innerHTML='<h3>'+esc(q)+'</h3>'+options.map((t,j)=>'<button type="button" class="answer"><i>'+pad(j+1)+'</i>'+esc(t)+'</button>').join('')+'<p id="explain"></p>';
+  const buttons=[...box.querySelectorAll('button')];
+  buttons.forEach((b,j)=>b.onclick=()=>{
+   buttons.forEach(x=>x.disabled=true);buttons[yes].classList.add('good');
+   if(j===yes)correct++;else b.classList.add('bad');
+   progress.value=i+1;$('#explain').textContent=(j===yes?'Верно. ':'Правильный ответ — '+options[yes]+'. ')+explain;next.hidden=false
+  })
+ }
+ $('#resetTest').onclick=begin;begin()
 }
 function route(){
  const [section,id]=location.hash.slice(1).split('/');
- const isBook=['guide','training'].includes(section);
+ const isBook=['guide','training','tests'].includes(section);
  const scrollToChapter=isBook&&id&&!reading.hidden;
  clearInterval(ticking);ticking=null;
  $('#homeView').hidden=isBook;reading.hidden=!isBook;
  syncFilm();
  $$('#navigation a').forEach(a=>a.classList.toggle('active',a.hash==='#'+section));
  if(isBook){
+  if(section==='tests'){testPage();window.scrollTo({top:0,behavior:'instant'});return}
   book(section,id);
   if(scrollToChapter||id){
    requestAnimationFrame(()=>{const top=$('.study').getBoundingClientRect().top+window.scrollY-$('header').offsetHeight;

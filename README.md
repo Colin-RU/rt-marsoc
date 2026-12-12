@@ -1,6 +1,6 @@
 # RT MARSOC · Arma 3
 
-[Сайт проекта](https://colin-ru.github.io/rt-marsoc/) · [Методичка](https://colin-ru.github.io/rt-marsoc/#guide) · [Тренировки](https://colin-ru.github.io/rt-marsoc/#training) · [Discord RT](https://discord.gg/Msqqs2XNNJ)
+[Сайт проекта](https://colin-ru.github.io/rt-marsoc/) · [Методичка](https://colin-ru.github.io/rt-marsoc/#guide) · [Тренировки](https://colin-ru.github.io/rt-marsoc/#training) · [Тесты](https://colin-ru.github.io/rt-marsoc/#tests) · [Галерея](https://colin-ru.github.io/rt-marsoc/#gallery) · [Discord RT](https://discord.gg/Msqqs2XNNJ)
 
 Русскоязычный игровой проект Arma 3 о морских рейдерах. Сайт работает на GitHub Pages. В этой ветке находятся оформление, учебные материалы и медиа. Серверный код и инструкция для администрации хранятся в [ветке backend](https://github.com/Colin-RU/rt-marsoc/tree/backend).
 
@@ -15,13 +15,24 @@
 
 Бот публикует уведомление без данных кандидата. Сотрудник RT Team или старший администратор нажимает 🔎 и получает анкету в личных сообщениях. Решение принимается в личной карточке. После одобрения бот выдаёт «Игрок RT» и «USMC», затем снимает «Новичок RT». При отказе роли остаются прежними.
 
+## Как пополнить галерею
+
+Нажмите «Добавить материал» и подтвердите Discord ID кодом из личных сообщений. Загружать фотографии и видео могут «Игрок RT», USMC и администрация RT Team или выше. Укажите название и подтвердите право на публикацию. Проверяйте файлы перед отправкой, в них могут сохраниться метаданные.
+
+Фотографии принимаются в JPEG, PNG и WebP до 8 МиБ, видео в MP4 и WebM до 24 МиБ. Одновременно на проверке могут быть три материала, за сутки можно отправить до шести. Статус и удаление своих файлов доступны в «Моих материалах».
+
+Для RT Team доступен [раздел проверки](https://colin-ru.github.io/rt-marsoc/#gallery/review). После одобрения материал появляется на сайте. Бот обновляет карточку в Discord.
+
 ## Как обновить сайт
 
 | Файл | Содержимое |
 | --- | --- |
 | [index.html](index.html) | Главная страница и форма |
 | [style.css](style.css) | Оформление и мобильная вёрстка |
-| [handbook.js](handbook.js) | Десять глав с вопросами и пять планов занятий |
+| [manual.js](manual.js) | Десять глав по документам RT |
+| [handbook.js](handbook.js) | Дополнение об ACRE2 и пять отдельных планов занятий |
+| [lesson-images.js](lesson-images.js) | Фотографии глав и схема интерфейса ACRE2 |
+| [community.js](community.js) и [gallery.js](gallery.js) | Вход, загрузка, проверка и показ работ участников |
 | [site.js](site.js) | Навигация, фоновое видео, галерея, таймер, отправка заявки |
 | [assets/credits.md](assets/credits.md) | Фотографии, эмблема, видео и авторы |
 
