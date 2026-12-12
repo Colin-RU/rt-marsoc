@@ -3,3 +3,7 @@ project_id = "rt-marsoc"
 [functions.recruit]
 verify_jwt = false
 entrypoint = "./functions/recruit/index.ts"
+
+[functions.gallery]
+verify_jwt = false
+entrypoint = "./functions/gallery/index.ts"

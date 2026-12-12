@@ -69,12 +69,8 @@ async function verifySession(data:any,r:Request){
   await limit('all',180,3600)
   await limit('cooldown:'+uid,1,65)
   const discord=await discordClient()
-  // Do not disclose a person's application history or their role before proof of ownership.
-  try { await member(discord,uid) }
-  catch(e) {
-   if(e instanceof Failure && e.status<500)throw new Failure(400,'membership')
-   throw e
-  }
+  // Report existing access without returning role names or application history.
+  await member(discord,uid)
   await limit('day:'+uid,5,86400)
   const code=(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).toString().padStart(6,'0')
   const sid=crypto.randomUUID()
@@ -86,7 +82,7 @@ async function verifySession(data:any,r:Request){
    await discord('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC  /  Подтверждение заявки',description:'Код для сайта RT MARSOC — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не подавали заявку, игнорируйте это сообщение.',color:12523556}]})
   }catch(e:any){
    await sql`delete from private.challenges where id=${sid}`
-   throw new Failure(400,e.status===403?'membership':'discord')
+   throw new Failure(400,e.status===403?'dm':'discord')
   }
   return out({ok:true,session:sid})
  }
