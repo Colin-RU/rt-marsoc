@@ -1,0 +1,11 @@
+.env*
+*.key
+*token*
+*.log
+node_modules/
+.DS_Store
+*.tmp
+*.bak
+*.zip
+supabase/.temp/
+supabase/.branches/
