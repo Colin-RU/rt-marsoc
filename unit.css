@@ -160,3 +160,54 @@
   .ru-roster .ru-form .ru-note, .ru-roster .ru-form .ru-notify { margin-top:10px }
   .ru-roster .ru-form .ru-buttons { margin-top:14px }
 }
+
+/* Subdivision switcher, roster editor and training history */
+.ru-roster [hidden] { display:none !important }
+.ru-roster .ru-divisions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-bottom:26px }
+.ru-roster .ru-branch { min-width:0; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px; padding:16px 21px; text-align:left; color:var(--ink); background:#fff; border:1px solid #d5d6d7; transition:background .15s, color .15s }
+.ru-roster .ru-branch:hover { border-color:#737880 }
+.ru-roster .ru-branch[aria-pressed=true] { color:#fff; background:#1b222d; border-color:#1b222d; box-shadow:inset 4px 0 var(--red) }
+.ru-roster .ru-branch strong { font:600 clamp(21px,2.1vw,30px)/1.2 var(--cond) }
+.ru-roster .ru-branch small { font:400 14px/1.35 var(--body); opacity:.82; grid-column:1 }
+.ru-roster .ru-branch span { grid-column:2; grid-row:1/3; font:600 19px/1 var(--cond); min-width:32px; padding:7px; color:#303844; background:#eef0f3; text-align:center }
+.ru-roster .ru-branch[aria-pressed=true] span { background:#ffffff22; color:white }
+.ru-roster .ru-branch:focus-visible, .ru-roster .ru-choices label:focus-within { outline:2px solid #2660a4; outline-offset:2px }
+.ru-roster .ru-badges { display:flex; flex-wrap:wrap; gap:4px }
+.ru-roster .ru-badge { display:inline-block; text-transform:uppercase; font:600 14px/1.3 var(--cond); letter-spacing:.03em; color:#18375b; background:#e9eef5; padding:2px 6px; white-space:nowrap; text-align:center }
+.ru-roster .ru-key { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 24px; padding:16px 0 20px; font-size:15px }
+.ru-roster .ru-key>span { display:flex; gap:10px; align-items:baseline }
+.ru-roster .ru-key .ru-badge { min-width:48px }
+.ru-roster .ru-dialog:has(.ru-assign) { width:min(94vw,800px) }
+.ru-roster .ru-wide { grid-column:1/-1 }
+.ru-roster .ru-identity { display:flex; align-items:center; gap:10px; justify-content:space-between; flex-wrap:wrap; font-size:18px }
+.ru-roster .ru-form .ru-results { margin:20px 0; padding:14px 18px; background:#eff2f5; border-left:3px solid #425572; font-size:15px }
+.ru-roster .ru-results summary { font-weight:650; cursor:pointer }
+.ru-roster .ru-history { max-height:218px; overflow:auto; margin:9px 0 0 }
+.ru-roster .ru-history>div { display:grid; grid-template-columns:minmax(0,1fr) repeat(3,minmax(76px,.28fr)); padding:10px 0; border-top:1px solid #cdd3da; align-items:center; gap:6px; line-height:1.35 }
+.ru-roster .ru-history strong { text-align:center }
+.ru-roster .ru-history small { display:block; font-size:12px; font-weight:400; margin-top:3px; color:#4e5864 }
+.ru-roster .ru-clearances { border:none; padding:0; margin:0; min-width:0 }
+.ru-roster .ru-clearances legend { padding:0; font:600 24px/1.2 var(--cond) }
+.ru-roster .ru-clearances p, .ru-roster .ru-results p { margin:5px 0 0; font:400 14px/1.5 var(--body); color:var(--ru-muted) }
+.ru-roster .ru-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; margin-top:12px }
+.ru-roster .ru-choices label, .ru-roster .ru-form .ru-confirm { display:flex; gap:10px; margin:0; padding:10px; align-items:center; border:1px solid #d5d7db; font-size:14px; cursor:pointer; font-weight:500; line-height:1.3 }
+.ru-roster .ru-choices label:has(:checked) { background:#ecf2fa; border-color:#4b6a90 }
+.ru-roster .ru-choices label:has(:checked) .ru-badge { color:white; background:#254678 }
+.ru-roster .ru-form .ru-confirm { margin-top:12px; color:#721625; background:#fdf4f4; border-color:#c9959c; font-weight:600 }
+.ru-roster .ru-form .ru-clearances input[type=checkbox] { width:18px; height:18px; min-height:18px; flex:none; margin:0; padding:0; accent-color:var(--red); appearance:auto; cursor:pointer }
+@media (max-width:850px) {
+  .ru-roster .ru-divisions { gap:5px; margin-bottom:20px }
+  .ru-roster .ru-branch { padding:14px 10px; gap:6px; text-align:center; grid-template-columns:1fr }
+  .ru-roster .ru-branch small { display:none }
+  .ru-roster .ru-branch span { grid-area:auto; min-width:26px; font-size:15px; padding:4px; justify-self:center }
+  .ru-roster .ru-branch[aria-pressed=true] { box-shadow:inset 0 -4px var(--red) }
+}
+@media (max-width:650px) {
+  .ru-roster .ru-branch { padding:12px 2px }
+  .ru-roster .ru-branch strong { font-size:clamp(16px,4.7vw,21px) }
+  .ru-roster .ru-choices, .ru-roster .ru-key { grid-template-columns:1fr }
+  .ru-roster .ru-history>div { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .ru-roster .ru-history>div>span { grid-column:1/-1 }
+  .ru-roster .ru-form .ru-results { padding:12px }
+  .ru-roster .ru-table [data-label="Допуски"] { grid-column:1/-1 }
+}

@@ -361,18 +361,29 @@ function testCatalogue(){
   const score=testScore(item),count=window.RT_TESTS[item.id].length;
   return '<li><a href="#tests/'+item.id+'"><span class="testNo">'+pad(k+1)+'</span><span class="testName"><strong>'+esc(item.title)+'</strong><small>'+count+' вопросов'+(score?' · '+score:'')+'</small></span>'+icon('arrow')+'</a></li>'
  }).join('');
- reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>Тесты по главам</h1><p>Выберите тему. После каждого ответа вы увидите пояснение. Лучший результат сохраняется в этом браузере.</p>'+drawTabs('tests')+'</div></div>'+
+ reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>Тесты по главам</h1><p>Выберите тему. После каждого ответа вы увидите пояснение. Лучший балл хранится в браузере. После завершения теста результат будет доступен командованию.</p>'+drawTabs('tests')+'</div></div>'+
  '<div class="block catalogueTests"><ol>'+entries+'</ol></div>';
  window.scrollTo({top:0,behavior:'instant'})
 }
 const quizSessions=new Map();
+async function submitQuiz(id,attempt){
+ try{
+  attempt.attemptId??=crypto.randomUUID();
+  const {ok,score,total}=await window.RTGallery.unitRequest('tests','submit',{
+   chapterId:id,answers:attempt.answers,attemptId:attempt.attemptId
+  });
+  if(ok&&total===attempt.answers.length&&Number.isInteger(score)&&score>=0&&score<=total)return score
+ }catch{/* Retry the same attempt if the server response was lost. */}
+ return null
+}
 function testPage(id){
  const n=guide.findIndex(obj=>obj.id===id);
  if(n<0){testCatalogue();return}
  const obj=guide[n],questions=window.RT_TESTS[id],count=questions.length;
  document.title='Тест · '+obj.title+' | RT MARSOC';
  reading.innerHTML='<div class="testpage block"><a class="textlink" href="#tests">'+icon('arrow','reverse')+' Все тесты</a>'+
- '<h1>'+esc(obj.title)+'</h1><div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div>'+
+ '<h1>'+esc(obj.title)+'</h1><p>Командование увидит последний и лучший результаты, дату прохождения и число попыток. Ответы видны только вам. Допуск выдаёт командир.</p>'+
+ '<div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div>'+
  '<progress id="testProgress" max="'+count+'" aria-label="Пройдено вопросов"></progress>'+
  '<section class="exercise quiz" id="testBody" aria-live="polite"></section>'+
  '<div class="line testnav"><a id="lessonRef" href="#guide/'+id+'" class="textlink">К материалу главы</a><button type="button" class="btn red" id="nextTest"></button></div></div>';
@@ -380,6 +391,24 @@ function testPage(id){
  let state=quizSessions.get(id);
  function begin(){
   state={i:0,answers:[]};quizSessions.set(id,state);show()
+ }
+ async function save(attempt){
+  const status=$('#testSave'),retry=$('#retryTest');
+  retry.hidden=true;
+  status.textContent='Сохраняем результат…';
+  const score=await (attempt.submission??=submitQuiz(id,attempt));
+  if(!status.isConnected||quizSessions.get(id)!==attempt)return;
+  if(score===null){
+   status.textContent='Не удалось подтвердить сохранение. Повторите отправку, прежде чем начинать новый тест.';
+   retry.hidden=false;
+   retry.onclick=()=>{
+    if(retry.hidden||quizSessions.get(id)!==attempt)return;
+    attempt.submission=null;save(attempt)
+   };
+   return
+  }
+  box.querySelector('h2').textContent='Верно '+score+' из '+count;
+  status.textContent='Результат сохранён и доступен командованию.'
  }
  function show(){
   const {i,answers}=state;
@@ -391,9 +420,12 @@ function testPage(id){
    const key='quiz-'+id+'-'+count;
    put(key,String(Math.max(correct,Number(get(key))||0)));
    step.textContent='Тест завершён';
-   box.innerHTML='<h2 tabindex="-1">Верно '+correct+' из '+count+'</h2><p>'+(correct===count?'Все ответы верны.':'Разберите ошибки и повторите тест, когда будете готовы.')+'</p>'+
+   box.innerHTML='<h2 tabindex="-1">Верно '+correct+' из '+count+'</h2>'+
+    '<p role="status" id="testSave"></p><button hidden type="button" class="textlink" id="retryTest">Повторить отправку</button>'+
+    '<p>'+(correct===count?'Все ответы верны.':'Разберите ошибки и повторите тест, когда будете готовы.')+'</p>'+
     questions.map(([q,options,yes,explain],k)=>answers[k]===yes?'':'<div class="reviewAnswer"><strong>'+esc(q)+'</strong><p>Ваш ответ — '+esc(options[answers[k]])+'</p><p>Верный ответ — '+esc(options[yes])+'</p><p>'+esc(explain)+'</p></div>').join('')+
     (guide[n+1]?'<a class="textlink" href="#guide/'+guide[n+1].id+'">Следующая глава '+icon('arrow')+'</a>':'<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>');
+   save(state);
    next.textContent='Пройти ещё раз';next.onclick=begin
   }else{
    const [q,options,yes,explain]=questions[i];

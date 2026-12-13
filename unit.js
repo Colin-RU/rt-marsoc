@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pages = {
-    roster: { title: 'Штатная структура', search: 'Игрок, должность или отделение', mine: 'Моё назначение' },
+    roster: { title: 'Штатная структура', search: 'Игрок, взвод, отделение или допуск', mine: 'Моё назначение' },
     awards: { title: 'Наградной лист', search: 'Игрок, награда или основание', mine: 'Мои награды' },
     reports: { title: 'Отчёты', search: 'Автор, заголовок или текст', mine: 'Мои отчёты' }
   };
@@ -35,8 +35,9 @@
   const plural = (n, one, few, many) =>
     n + ' ' + ((n%100>=11 && n%100<=14) ? many : n%10===1 ? one : n%10>=2 && n%10<=4 ? few : many);
   const players = n => plural(n, 'игрок', 'игрока', 'игроков');
-  const hq = s => /^(?:hq|штаб)(?:$|\s|[·|—-])/iu.test(norm(s));
-  const command = s => /ротн|взводн|командир|лидер|\bleader\b/iu.test(s || '');
+  const divisionLabels = {
+    'MARSOC':'Основное подразделение', '4th AABn':'4-й амфибийный батальон', 'HMLA-267':'Вертолётная эскадрилья'
+  };
   const action = (act, label, id='', cls='') =>
     `<button type="button" class="ru-button ${cls}" data-do="${act}" data-key="${esc(id)}">${label}</button>`;
   const self = '<span class="ru-self">Вы</span>';
@@ -57,6 +58,7 @@
     const active = () => !signal.aborted && root.contains(host);
     let data, members, assignments, ranks, medals, busy = false;
     let submitAction = null;
+    let divisionId = '';
     host.innerHTML = `
       <section class="bookCover ru-cover">
         <div class="block">
@@ -69,12 +71,13 @@
       </section>
       <section class="block ru-main" aria-label="${page.title}">
         <div class="ru-panel" hidden>
+          ${isRoster ? '<div class="ru-divisions" role="group" aria-label="Подразделения"></div>' : ''}
           <div class="ru-overview">
             <div><strong class="ru-count"></strong><p class="ru-access"></p></div>
             <div class="ru-create"></div>
           </div>
           <div class="ru-filters">
-            <label class="ru-search">${icon('search')}<input type="search" aria-label="${page.search}" placeholder="${page.search}" maxlength="120"></label>
+            <label class="ru-search">${icon('search')}<input type="search" aria-label="${page.search}" placeholder="${isRoster?'Поиск по подразделению':page.search}" maxlength="120"></label>
             <button type="button" class="ru-button ru-mine" data-do="mine" aria-pressed="false">${page.mine}</button>
             ${action('reload','Обновить')}
           </div>
@@ -126,6 +129,11 @@
         medals = byId(data.medals);
         ranks = byId(data.ranks);
         assignments = byId(data.assignments);
+        if (isRoster) {
+          if (!Array.isArray(data.divisions) || !data.divisions.length) throw Error('service');
+          divisionId = payload.divisionId || divisionId || assignments.get(data.me.id)?.divisionId || '';
+          if (!data.divisions.some(d=>d.id===divisionId)) divisionId = data.divisions[0].id;
+        }
         if (dialog.open) dialog.close();
         if (!read) clearFilter();
         const saved = isRoster ? (operation==='delete' ? 'Игрок выписан.' : payload.version ? 'Назначение обновлено.' : 'Игрок добавлен в состав.')
@@ -144,6 +152,7 @@
           clearFilter();
           $('.ru-panel').hidden = true;
           $('.ru-directory').replaceChildren();
+          if (isRoster) { $('.ru-divisions').replaceChildren(); delete $('.ru-divisions').dataset.key; }
           feed.replaceChildren();
         }
         if (dialog.open) $('.ru-feedback').textContent = text;
@@ -159,23 +168,26 @@
     function render() {
       $('.ru-panel').hidden = false;
       const n = isRoster ? assignments.size : data.members.length;
+      if (isRoster) delete $('.ru-divisions').dataset.key;
       if (isRoster && !n) clearFilter();
-      $('.ru-filters').hidden = isRoster && !n;
-      const badges = data.members.reduce((sum,m) => sum + m.medals.length, data.awards.length);
-      const units = new Set(data.assignments.map(a => norm(a.unit))).size;
-      $('.ru-count').textContent = isRoster ? (n ? players(n)+' · '+plural(units,'подразделение','подразделения','подразделений') : 'Личный состав')
+      const badges = isAwards ? data.members.reduce((sum,m) => sum + m.medals.length, data.awards.length) : 0;
+      $('.ru-count').textContent = isRoster ? 'Личный состав'
         : isAwards ? plural(badges,'награда','награды','наград')
         : plural(data.reports.length,'отчёт','отчёта','отчётов');
       $('.ru-access').textContent = isReports ? 'Игроки RT могут читать и публиковать отчёты. Свои записи можно изменить или удалить.' +
           (data.me.staff ? ' Вам также доступно удаление чужих отчётов.' : '')
-        : isRoster ? (data.me.manage ? (n ? 'Выберите «Редактировать» в строке игрока, чтобы изменить назначение или выписать его.' : 'Командование вносит игроков в таблицу вручную.') : 'По вопросам назначения и перевода обратитесь к командиру.')
+        : isRoster ? (data.me.manage ? 'Выберите игрока из Discord. Назначения и допуски сохраняются только на сайте.' : 'Чтобы получить допуск или перевестись, обратитесь к своему командиру.')
         : data.me.manage ? 'Вы можете вести наградной лист. Награды из Discord доступны для просмотра.'
         : 'Награды на сайте оформляет командование. Здесь также видны награды из Discord.';
       $('.ru-create').innerHTML = isRoster && data.me.manage
         ? action('add',icon('plus')+'Вписать игрока','','btn red')
         : isReports ? action('add',icon('plus')+'Написать отчёт','','btn red')
         : isAwards && data.me.manage && data.medals.length && n ? action('add',icon('plus')+'Наградить игрока','','btn red') : '';
-      $('.ru-directory').innerHTML = isAwards && data.medals.length ? `
+      $('.ru-directory').innerHTML = isRoster ? `
+        <details><summary>Что означают допуски</summary>
+          <p>У игрока может быть несколько допусков. Командир смотрит результаты тестов и решает, какие допуски выдать.</p>
+          <div class="ru-key">${data.qualifications.map(q=>`<span>${badge(q)} ${esc(qualificationName(q))}</span>`).join('')}</div>
+        </details>` : isAwards && data.medals.length ? `
         <details><summary>Список наград RT · ${data.medals.length}</summary>
           <ol>${data.medals.map(m => `<li>${esc(m.name)}</li>`).join('')}</ol>
         </details>` : '';
@@ -200,42 +212,66 @@
       return (data.candidates || data.members).filter(m => !assignments.has(m.id))
         .slice().sort((a,b) => compare(a.name,b.name));
     }
+    const qualificationName = q => q.name.replace(/^\S+\s+[—–-]\s*/u,'');
+    const badge = q => `<span class="ru-badge" title="${esc(q.name)}" aria-label="${esc(q.name)}">${esc(q.name.split(' ')[0])}</span>`;
+    function divisionTabs() {
+      const strip = $('.ru-divisions');
+      const selected = data.divisions.find(d=>d.id===divisionId);
+      const counts = new Map(data.divisions.map(d=>[d.id,data.assignments.filter(a=>a.divisionId===d.id).length]));
+      const markup = data.divisions.map(d=>`
+        <button type="button" class="ru-branch" data-do="division" data-key="${esc(d.id)}" aria-pressed="${d.id===divisionId}">
+          <strong>${esc(d.name)}</strong><small>${esc(divisionLabels[d.name] || 'Подразделение')}</small>
+          <span aria-label="${players(counts.get(d.id))}">${counts.get(d.id)}</span>
+        </button>`).join('');
+      if (strip.dataset.key!==divisionId || strip.children.length!==data.divisions.length) {
+        const tabFocused = strip.contains(document.activeElement);
+        strip.innerHTML = markup;
+        strip.dataset.key = divisionId;
+        if (tabFocused) strip.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
+      }
+      $('.ru-count').textContent = selected.name+' · '+players(counts.get(selected.id));
+      return selected.name;
+    }
     function roster(matches) {
+      const unit = divisionTabs();
       const editable = data.me.manage;
-      const columns = ['Игрок','Звание','Подразделение','Отделение','Должность','Специализация','Допуски'];
-      if (editable && assignments.size) columns.push('Действия');
+      const columns = ['Игрок','Звание','Взвод','Отделение','Должность','Допуски'];
+      if (editable) columns.push('Действия');
       const list = [];
       for (const a of assignments.values()) {
+        if (a.divisionId!==divisionId) continue;
         const m = members.get(a.id);
         if (!m) continue;
-        const rank = ranks.get(a.rankId)?.name || m.rank;
-        if (matches(m.id,m.name,rank,a.unit,a.squad,a.position,a.specialization,a.clearance)) {
-          list.push({m,a,rank,lead:!!m.command || command(a.position)});
+        const rank = ranks.get(a.rankId)?.name || '';
+        const quals = data.qualifications.filter(q=>a.qualificationIds.includes(q.id));
+        const position = data.positions.find(p=>p.id===a.positionId)?.name || a.position || 'Боец';
+        if (matches(m.id,m.name,rank,unit,a.platoon,a.squad,position,...quals.map(q=>q.name))) {
+          list.push({m,a,rank,quals,position,priority:data.positions.findIndex(p=>p.id===a.positionId)});
         }
       }
-      list.sort((x,y) => Number(hq(y.a.unit))-Number(hq(x.a.unit)) || compare(norm(x.a.unit),norm(y.a.unit))
-        || compare(norm(x.a.squad),norm(y.a.squad)) || Number(y.lead)-Number(x.lead) || compare(x.m.name,y.m.name));
+      const first = (x,y,n) => Number(y.priority===n)-Number(x.priority===n);
+      list.sort((x,y) => first(x,y,0) || compare(norm(x.a.platoon),norm(y.a.platoon)) || first(x,y,1)
+        || compare(norm(x.a.squad),norm(y.a.squad)) || first(x,y,2) || compare(x.m.name,y.m.name));
       const blank = '<span class="ru-blank" aria-label="Не указано">—</span>';
       const text = v => v ? esc(v) : blank;
-      const rows = list.map(({m,a,rank,lead},i) => {
-        const grade = rank?.split(' · ')[0] || '';
+      const rows = list.map(({m,a,rank,quals,position,priority},i) => {
         const cells = [
-          displayName(m.id), text(grade), text(a.unit), text(a.squad), text(a.position),
-          text(a.specialization), text(a.clearance)
+          displayName(m.id), text(rank.split(' · ')[0]), text(a.platoon), text(a.squad), text(position),
+          quals.length ? `<div class="ru-badges">${quals.map(badge).join('')}</div>` : blank
         ];
         if (editable) cells.push(action('edit','Редактировать',m.id,'ru-record-edit'));
-        const separate = i && norm(a.unit)!==norm(list[i-1].a.unit);
-        return `<tr class="${lead?'ru-lead ':''}${separate?'ru-division':''}">${cells.map((v,j) => j
+        const separate = i && norm(a.platoon)!==norm(list[i-1].a.platoon);
+        return `<tr class="${priority>=0?'ru-lead ':''}${separate?'ru-division':''}">${cells.map((v,j) => j
           ? `<td data-label="${columns[j]}">${v}</td>`
           : `<th scope="row">${v}</th>`).join('')}</tr>`;
       }).join('');
       const filtered = search.value.trim() || mine.getAttribute('aria-pressed')==='true';
-      const title = filtered ? (search.value.trim() ? 'Совпадений нет' : 'У вас пока нет назначения') : 'Назначений пока нет';
+      const title = filtered ? (search.value.trim() ? 'Совпадений нет' : 'У вас пока нет назначения') : 'В '+esc(unit)+' пока нет игроков';
       const help = filtered ? action('reset','Сбросить фильтры') :
-        editable ? '<p>Нажмите «Вписать игрока», выберите участника и укажите его должность.</p>'
+        editable ? '<p>Нажмите «Вписать игрока», чтобы выбрать участника и проверить его данные из Discord.</p>'
                  : '<p>Здесь появятся игроки, которых командиры внесут в состав.</p>';
       return `<div class="ru-sheet">
-        <table class="ru-table${editable && assignments.size?' ru-editable':''}" aria-label="Личный состав RT">
+        <table class="ru-table${editable?' ru-editable':''}" aria-label="Личный состав ${esc(unit)}">
           <thead><tr>${columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
           <tbody>${rows || `<tr><td class="ru-table-empty" colspan="${columns.length}"><strong>${title}</strong>${help}</td></tr>`}</tbody>
         </table>
@@ -311,23 +347,29 @@
           announce('Нет свободных кандидатов. Вписать можно игрока с одобренной заявкой, которого ещё нет в таблице.');
           return;
         }
-        fields = `${item ? `<p class="ru-target">${esc(member.name)}</p>` :
-          `<label>Игрок<select required name="id"><option value="">Выберите участника</option>${options(candidates)}</select></label>`}
-          <div class="ru-field-grid">
-            ${input('Подразделение','unit',item?.unit,55,'required list="ru-units"')}
-            <datalist id="ru-units">${list(data.assignments,'unit')}</datalist>
-            ${input('Отделение','squad',item?.squad,55,'list="ru-squads" placeholder="Необязательно"')}
-            <datalist id="ru-squads"></datalist>
-            ${input('Должность','position',item?.position,65,'required list="ru-positions"')}
-            <datalist id="ru-positions">${list(data.assignments,'position')}</datalist>
-            <label>Звание<select name="rankId">
-              <option value="">${member?.rank ? 'Из Discord · '+esc(member.rank) : 'Как в Discord'}</option>
-              ${options(data.ranks,item?.rankId)}</select></label>
-            ${input('Специализация','specialization',item?.specialization,80,'placeholder="Необязательно" list="ru-specs"')}
-            <datalist id="ru-specs">${list(data.assignments,'specialization')}</datalist>
-            ${input('Допуски','clearance',item?.clearance,160,'placeholder="Необязательно"')}
+        fields = `${item ? `<div class="ru-identity"><strong>${esc(member.name)}</strong>${action('prefill','Подставить роли из Discord')}</div>` :
+          `<label>Игрок из Discord<select required name="id"><option value="">Выберите участника</option>${options(candidates)}</select></label>`}
+          <div class="ru-assign"${item?'':' hidden'}>
+            <div class="ru-field-grid">
+              <label>Подразделение<select name="divisionId" required>${options(data.divisions,divisionId)}</select></label>
+              <label>Звание<select name="rankId"><option value="">Без звания</option>${options(data.ranks)}</select></label>
+              ${input('Взвод','platoon','',55,'list="ru-platoons" placeholder="Выберите или укажите свой" autocomplete="off"')}
+              <datalist id="ru-platoons"></datalist>
+              ${input('Отделение','squad','',55,'list="ru-squads" placeholder="Выберите или укажите своё" autocomplete="off"')}
+              <datalist id="ru-squads"></datalist>
+              <label class="ru-wide">Должность<select name="positionId"><option value="">Боец</option>${options(data.positions)}</select></label>
+            </div>
+            <div class="ru-results"></div>
+            <fieldset class="ru-clearances">
+              <legend>Допуски</legend>
+              <p>Выберите все подтверждённые специальности. Решение о выдаче каждого допуска принимает командир.</p>
+              <div class="ru-choices">${data.qualifications.map(q=>`
+                <label><input type="checkbox" name="qualificationIds" aria-label="${esc(q.name)}" value="${esc(q.id)}">
+                ${badge(q)}<span>${esc(qualificationName(q))}</span></label>`).join('')}</div>
+              <label class="ru-confirm" hidden><input type="checkbox" name="confirmed">Подтверждаю подготовку игрока и выдачу выбранных допусков</label>
+            </fieldset>
           </div>
-          <p class="ru-note">Назначение действует только в штатной структуре сайта. Роли в Discord не изменятся.</p>`;
+          <p class="ru-note">Назначение и допуски действуют на сайте. Роли и права в Discord сохранятся.</p>`;
       } else if (isAwards) {
         title = item ? 'Изменить награждение' : 'Наградить игрока';
         submit = item ? 'Сохранить' : 'Наградить';
@@ -361,12 +403,60 @@
         </form>`;
       const form = $('form');
       if (isRoster && !remove) {
-        const updateSquads = () => {
-          const unit = norm(form.elements.unit.value);
-          $('#ru-squads').innerHTML = list(data.assignments.filter(a => norm(a.unit)===unit),'squad');
+        const el = form.elements;
+        const boxes = [...form.querySelectorAll('[name="qualificationIds"]')];
+        const validate = () => {
+          const adding = boxes.some(b=>b.checked && !item?.qualificationIds.includes(b.value));
+          el.confirmed.required = adding;
+          el.confirmed.checked = false;
+          $('.ru-confirm').hidden = !adding;
         };
-        updateSquads();
-        form.elements.unit.oninput = updateSquads;
+        const suggest = () => {
+          const sameUnit = data.assignments.filter(a=>a.divisionId===el.divisionId.value);
+          const numbers = [1,2,3,4,5,6,7,8,9];
+          $('#ru-platoons').innerHTML = list([...sameUnit,...numbers.map(n=>({platoon:n+'-й взвод'}))],'platoon');
+          $('#ru-squads').innerHTML = list([...sameUnit.filter(a=>norm(a.platoon)===norm(el.platoon.value)),
+            ...numbers.map(n=>({squad:n+'-е отделение'}))],'squad');
+        };
+        function fill(person, saved) {
+          $('.ru-assign').hidden = !person;
+          if (!person) {
+            el.confirmed.required = false;
+            return;
+          }
+          const source = saved || person;
+          el.divisionId.value = source.divisionId || divisionId;
+          el.rankId.value = source.rankId || '';
+          el.positionId.value = source.positionId || '';
+          if (!item || saved) {
+            el.platoon.value = saved?.platoon || '';
+            el.squad.value = saved?.squad || '';
+          }
+          for (const box of boxes) box.checked = source.qualificationIds.includes(box.value);
+          suggest();
+          validate();
+          const results = [...(person.results || [])].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
+          $('.ru-results').innerHTML = results.length ? `
+            <details open><summary>Результаты тестов · ${results.length}</summary>
+              <div class="ru-history">${results.map(r=>`<div>
+                <span>${esc(r.title)}<small>${esc(moment(r.at))}</small></span>
+                <strong>${esc(r.score)} / ${esc(r.total)}<small>Последний</small></strong>
+                <strong>${esc(r.best)} / ${esc(r.total)}<small>Лучший</small></strong>
+                <strong>${esc(r.attempts)}<small>Попыток</small></strong>
+              </div>`).join('')}</div>
+            </details>` : '<strong>Результаты тестов</strong><p>У игрока пока нет сохранённых попыток.</p>';
+        }
+        el.divisionId.onchange = suggest;
+        el.platoon.oninput = suggest;
+        for (const box of boxes) box.onchange = validate;
+        if (item) {
+          fill(member,item);
+          $('[data-do="prefill"]').onclick = () => fill(member);
+        } else {
+          const candidates = byId(availablePlayers());
+          const picker = el.namedItem('id');
+          picker.onchange = () => fill(candidates.get(picker.value));
+        }
       }
       submitAction = () => {
         if (remove) return send('delete',{id,version:item.version});
@@ -378,6 +468,10 @@
             form.elements.namedItem(name).focus();
             return;
           }
+        }
+        if (isRoster) {
+          fields.qualificationIds = new FormData(form).getAll('qualificationIds');
+          fields.confirmed = form.elements.confirmed.checked;
         }
         if (item) Object.assign(fields,{id,version:item.version});
         else if (isRoster) {
@@ -398,7 +492,15 @@
       switch (act) {
         case 'reload': send(); break;
         case 'reset': clearFilter(); renderFeed(); search.focus(); break;
+        case 'division':
+          if (!isRoster || !data.divisions.some(d=>d.id===key)) return;
+          divisionId = key;
+          clearFilter(); announce(); renderFeed(); break;
         case 'mine':
+          if (isRoster && mine.getAttribute('aria-pressed')!=='true') {
+            search.value = '';
+            divisionId = assignments.get(data.me.id)?.divisionId || divisionId;
+          }
           mine.setAttribute('aria-pressed',String(mine.getAttribute('aria-pressed')!=='true'));
           renderFeed(); break;
         case 'expand': {
