@@ -20,8 +20,8 @@ function fake(){
     about:'Private description',schedule:'Private schedule',submitted_at:'2026-12-13T12:00:00Z',
     review_state:{},review_token:null,message_id:null,reviewer:null}
   const actors={[USER]:[NOVICE],[ADMIN]:[TEAM],[OTHER]:[],[BOT]:[TEAM]}
-  const messages=[],events=[],faults=[],pins=[],config={}
-  const state={form,actors,messages,events,pins,config}
+  const messages=[],events=[],faults=[],pins=[],config={},nickEvents=[]
+  const state={form,actors,messages,events,pins,config,nickEvents,nick:'Original nickname'}
   const one=()=>[{id:form.id}]
   const unsupported=msg=>{faults.push(msg);throw Error(msg)}
   async function sql(parts,...args){
@@ -34,6 +34,7 @@ function fake(){
     if(q.startsWith('select id from private.forms'))return active()&&!form.review_token?one():[]
     if(q.includes('set review_token = gen_random_uuid()')){
       if(!active()||form.review_token)return []
+      if(!q.split('returning ').at(-1).includes('decided_at'))unsupported('missing decision timestamp')
       form.review_token=crypto.randomUUID()
       return [structuredClone(form)]
     }
@@ -46,6 +47,7 @@ function fake(){
       if(q.includes('set status=?')){
         if(form.status!=='pending')return []
         form.status=args[0];form.reviewer=args[1];form.review_state.closed=false
+        form.decided_at='2026-12-13T14:00:00Z'
         return one()
       }
       if(q.includes("set status='approved'")){
@@ -53,7 +55,7 @@ function fake(){
         form.status='approved';return one()
       }
       if(q.includes("set status='pending'")){
-        form.status='pending';form.reviewer=null;return one()
+        form.status='pending';form.reviewer=null;form.decided_at=null;return one()
       }
     }
     unsupported('unhandled SQL: '+q)
@@ -63,7 +65,21 @@ function fake(){
     let [,section,room,type,id,reaction,emoji]=decodeURIComponent(url.split('?')[0]).split('/')
     if(section==='guilds'&&type==='members'){
       if(!actors[id])error(404)
-      if(method==='GET')return {roles:[...actors[id]],user:{id,bot:id===BOT},joined_at:'2026-12-12T12:00:00Z',pending:config.pending===id}
+      const member=()=>({roles:[...actors[id]],user:{id,bot:id===BOT},nick:id===USER?state.nick:null,
+        joined_at:id===USER&&config.rejoinedAt||'2026-12-12T12:00:00Z',pending:config.pending===id})
+      if(method==='GET')return member()
+      if(method==='PATCH'){
+        const authorized=form.reviewer!==USER && actors[form.reviewer]?.some(role=>[TEAM,SENIOR,SUPREME].includes(role))
+        if(url!=='/guilds/1247656799423824016/members/'+USER || form.status!=='approved' || !authorized)
+          unsupported('Unexpected nickname target, reviewer or status')
+        if(Object.keys(data).length!==1 || data.nick!==form.nick)unsupported('Unexpected member PATCH fields')
+        nickEvents.push(data.nick)
+        const status=config.nickFailures?.shift()
+        if(status)throw Object.assign(Error('simulated nickname failure'),{status,code:status===400?50035:status===403?50013:0})
+        state.nick=data.nick
+        return member()
+      }
+      if(reaction!=='roles'||!['PUT','DELETE'].includes(method))unsupported('Unexpected member mutation')
       events.push([method,id,emoji])
       actors[id]=method==='PUT'?[...new Set([...actors[id],emoji])]:actors[id].filter(r=>r!==emoji)
       return
@@ -113,6 +129,7 @@ function fake(){
   }
   state.unchanged=()=>{
     assert.equal(form.status,'pending')
+    assert.deepEqual(nickEvents,[])
     assert.deepEqual(events,[])
     assert.deepEqual(pins,[])
     assert.equal(state.live(dm(USER)).length,0)
@@ -198,6 +215,7 @@ test('Staff refusal requires a private vote and never issues any role or login c
   const x=fake(),card=await x.open()
   x.react(card,'❌',ADMIN);await x.tick();await x.tick()
   assert.equal(x.form.status,'rejected');assert.equal(x.form.reviewer,ADMIN)
+  assert.deepEqual(x.nickEvents,[])
   assert.deepEqual(x.events,[]);assert.deepEqual(x.pins,[])
   assert.equal(x.live(dm(USER)).length,1)
   assert.ok(!JSON.stringify(x.live(dm(USER))).includes('#activate/'))
@@ -216,6 +234,7 @@ for(const role of [TEAM,SENIOR,SUPREME])test('Confirmed staff role '+role+' gran
   x.unchanged();x.react(card,'✅',ADMIN)
   await x.tick();await x.tick()
   assert.equal(x.form.status,'approved');assert.equal(x.form.reviewer,ADMIN)
+  assert.deepEqual(x.nickEvents,[x.form.nick]);assert.equal(x.nick,x.form.nick)
   assert.deepEqual(x.events,[['PUT',USER,PLAYER],['PUT',USER,USMC],['DELETE',USER,NOVICE]])
   assert.deepEqual(x.pins,[['approved',ADMIN,USER]])
   assert.equal(x.live(dm(USER)).length,1)
@@ -234,6 +253,7 @@ test('Concurrent workers can process a decision at most once',async()=>{
   x.react(card,'✅',ADMIN)
   await Promise.all([x.tick(true),x.tick(true)]);await x.tick()
   assert.equal(x.form.status,'approved')
+  assert.deepEqual(x.nickEvents,[x.form.nick])
   assert.deepEqual(x.events,[['PUT',USER,PLAYER],['PUT',USER,USMC],['DELETE',USER,NOVICE]])
   assert.equal(x.pins.length,1)
   assert.equal(x.live(dm(USER)).length,1)
@@ -256,4 +276,69 @@ test('An inaccessible staff DM does not block another administrator',async()=>{
   assert.equal(x.form.status,'rejected')
   assert.equal(x.form.reviewer,OTHER)
   assert.deepEqual(x.events,[])
+})
+
+function assertAdmission(x) {
+  assert.equal(x.form.status,'approved')
+  assert.equal(x.form.reviewer,ADMIN)
+  assert.equal(x.form.review_state.closed,true)
+  assert.deepEqual(x.actors[USER],[PLAYER,USMC])
+  assert.deepEqual(x.events,[['PUT',USER,PLAYER],['PUT',USER,USMC],['DELETE',USER,NOVICE]])
+  assert.deepEqual(x.pins,[['approved',ADMIN,USER]])
+  assert.equal(x.live(dm(USER)).length,1)
+  assert.match(JSON.stringify(x.live(dm(USER))),/#activate\//)
+  assert.ok(!JSON.stringify(x.alert()).includes(x.form.nick))
+}
+
+for (const [label,failures,legacyName] of [
+  ['400 invalid nickname',[400]],
+  ['403 missing permission',[403]],
+  ['three transient failures',[503,503,503]],
+  ['old 33-character name',[],'A'.repeat(33)],
+  ['old name containing a line break',[],'Name\nSecond line'],
+]) test(label+' preserves approval and informs the reviewer privately',async()=>{
+  const x=fake()
+  if(legacyName)x.form.nick=legacyName
+  const original=x.nick
+  x.config.nickFailures=[...failures]
+  const card=await x.open()
+  x.unchanged()
+  x.react(card,'✅',ADMIN)
+  for(let n=0;n<5;n++){
+    await x.tick()
+    assert.equal(x.form.status,'approved')
+  }
+  assertAdmission(x)
+  assert.deepEqual(x.nickEvents,failures.map(()=>x.form.nick))
+  assert.equal(x.nick,original)
+  assert.match(JSON.stringify(card.embeds),/ник.*вручную/iu)
+  assert.doesNotMatch(JSON.stringify(x.alert().embeds),/ник/iu)
+})
+
+test('A transient nickname failure retries only the name and delivers one login code',async()=>{
+  const x=fake(),card=await x.open()
+  x.config.nickFailures=[503]
+  x.react(card,'✅',ADMIN)
+  await x.tick();assert.equal(x.form.status,'approved')
+  await x.tick();await x.tick()
+  assertAdmission(x)
+  assert.deepEqual(x.nickEvents,[x.form.nick,x.form.nick])
+  assert.equal(x.nick,x.form.nick)
+})
+
+test('A later server join prevents an unfinished nickname change from affecting the new membership',async()=>{
+  const x=fake(),card=await x.open()
+  x.config.nickFailures=[503]
+  x.react(card,'✅',ADMIN)
+  await x.tick()
+  assert.equal(x.form.status,'approved')
+  assert.equal(x.form.review_state.closed,false)
+  assert.deepEqual(x.nickEvents,[x.form.nick])
+  x.config.rejoinedAt='2026-12-13T17:00:01+03:00'
+  x.nick='New membership'
+  await x.tick();await x.tick()
+  assertAdmission(x)
+  assert.deepEqual(x.nickEvents,[x.form.nick])
+  assert.equal(x.nick,'New membership')
+  assert.match(JSON.stringify(card.embeds),/ник.*вручную/iu)
 })

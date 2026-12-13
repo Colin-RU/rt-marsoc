@@ -10,6 +10,8 @@ type Review = {
   closed?: boolean
   publicClosed?: boolean
   applicantNotified?: boolean
+  nickname?: "synced" | "manual"
+  nicknameAttempts?: number
 }
 const GUILD = "1247656799423824016"
 const CHANNEL = "1284348924823339008"
@@ -41,7 +43,7 @@ function application(f: any, conflict = false) {
     title: "RT MARSOC · Заявка на вступление № " + ref(f.id),
     color: 0xb32034,
     description: conflict ? "Выбраны обе реакции. Чтобы принять решение, оставьте только одну." :
-      "✅ Принять и выдать «Игрок RT» и «USMC», сняв «Новичок RT».\n❌ Отклонить без изменения ролей.",
+      "✅ Принять, установить игровой ник на сервере, выдать «Игрок RT» и «USMC» и снять «Новичок RT».\n❌ Отклонить без изменения ролей.",
     fields: [
       { name: "Игровое имя", value: field(f.nick) },
       { name: "Подтверждённый Discord ID", value: field(f.uid) },
@@ -114,7 +116,7 @@ export async function processQueue(sql: any, discord: Discord, onlyId?: string):
       where id=${job.id} and (review_lock_until is null or review_lock_until < now())
         and (status in ('pending','approving') or
           (status in ('approved','rejected') and review_state->>'closed' = 'false'))
-      returning id,uid,nick,experience,about,schedule,status,message_id,reviewer,review_token,review_state`
+      returning id,uid,nick,experience,about,schedule,status,message_id,reviewer,review_token,review_state,decided_at`
     if (!f) continue
     report.checked++
     const state: Review = typeof f.review_state==="string" ? JSON.parse(f.review_state) : f.review_state
@@ -253,8 +255,38 @@ export async function processQueue(sql: any, discord: Discord, onlyId?: string):
         await save()
       }
     }
+    // Only the stored form and persisted approval can trigger a guild nickname change.
+    const syncNickname=async ()=>{
+      if (state.nickname) return
+      const nick=f.nick
+      if (!valid(f.reviewer) || f.uid===f.reviewer || typeof nick!=="string" ||
+          nick.length<2 || nick.length>32 || nick!==nick.trim() ||
+          /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u.test(nick)) {
+        state.nickname="manual"
+      } else {
+        state.nicknameAttempts=(state.nicknameAttempts ?? 0)+1
+        try {
+          const m=await member(discord,f.uid)
+          if (!m || ![PLAYER,USMC].every(id=>m.roles.includes(id)) ||
+              (f.decided_at && Date.parse(m.joined_at)>new Date(f.decided_at).getTime())) {
+            state.nickname="manual"
+          } else if (m.nick===nick) {
+            state.nickname="synced"
+          } else {
+            const updated=await discord(memberPath(f.uid),"PATCH",{nick})
+            if (updated?.user?.id!==f.uid || updated.nick!==nick) throw Error("Nickname not confirmed")
+            state.nickname="synced"
+          }
+        } catch(e:any) {
+          if (denied(e) || e?.status===400 || state.nicknameAttempts>=3) state.nickname="manual"
+          report.errors++
+        }
+      }
+      await save()
+    }
     const finish=async ()=>{
       const accepted=f.status==="approved"
+      if (accepted) await syncNickname()
       if (!state.publicClosed) {
         if (valid(f.message_id)) {
           try {
@@ -264,8 +296,13 @@ export async function processQueue(sql: any, discord: Discord, onlyId?: string):
         state.publicClosed=true
         await save()
       }
-      for(const card of Object.values(cards)) {
-        if (!card.closed) await archive(card,accepted?"RT MARSOC · Заявка одобрена, роли выданы":"RT MARSOC · Заявка отклонена")
+      if (!accepted || state.nickname) {
+        const outcome=!accepted ? "Заявка отклонена" : state.nickname==="manual"
+          ? "Роли выданы. Ник на сервере нужно проверить вручную"
+          : "Заявка одобрена, роли выданы и ник установлен"
+        for(const card of Object.values(cards)) {
+          if (!card.closed) await archive(card,"RT MARSOC · "+outcome)
+        }
       }
       if (!state.applicantNotified) {
         try {
@@ -290,7 +327,7 @@ export async function processQueue(sql: any, discord: Discord, onlyId?: string):
         } catch(e) { if (!denied(e)) throw e; report.errors++ }
         state.applicantNotified=true
       }
-      state.closed=true
+      state.closed=!accepted || Boolean(state.nickname)
       await save()
     }
     try {

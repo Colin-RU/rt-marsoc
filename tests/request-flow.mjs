@@ -27,20 +27,20 @@ const CANDIDATE='960000000000000001', STAFF='960000000000000002', OUTSIDER='9600
 const AUTH='x'.repeat(96), TOKEN='mock-only', PEPPER='mock pepper';
 const JOINED='2026-12-10T12:00:00.000000+00:00';
 const origin='https://colin-ru.github.io';
-const fields={nick:'Тестовый позывной',uid:CANDIDATE,experience:'Впервые в игре',about:'Тест без персональных данных',schedule:'Выходные',consent:true,website:''};
+const fields={nick:'Alex Reed',uid:CANDIDATE,experience:'Впервые в игре',about:'Тест без персональных данных',schedule:'Выходные',consent:true,website:''};
 const dmId=uid=>String(BigInt(uid)+100n);
 const json=(data,status=200)=>status===204?new Response(null,{status}):Response.json(data,{status});
 const fakeFailure=(message)=>{throw Error(message)};
 function scenario(){
   const actors={
-    [CANDIDATE]:{roles:[NOVICE,KEEP]},
+    [CANDIDATE]:{roles:[NOVICE,KEEP],nick:'Old Name'},
     [STAFF]:{roles:[TEAM]},
     [OUTSIDER]:{roles:['1247656799436537890']},
     [BOT]:{roles:[],bot:true}
   };
   const secrets={'recruit-discord':TOKEN,'recruit-pepper':PEPPER,'recruit-cron':AUTH};
   const challenges=new Map(), cooldown=new Map(), notes=[], posts=[], roleEvents=[], failures=[], calls=[];
-  const admissions=new Map();
+  const admissions=new Map(), nickEvents=[];
   const flags={closedDM:false,failOnce:false,blockRoom:false};
   let row, handler, clock=0;
   let bg=[];
@@ -123,7 +123,17 @@ function scenario(){
     if(p[1]==='guilds'&&p[2]===GUILD&&p[3]==='members'){
       const id=p[4],m=actors[id];
       if(!m)return json({code:10007},404);
-      if(method==='GET')return json({user:{id,bot:!!m.bot},roles:m.roles,pending:!!m.pending,joined_at:m.joined_at??JOINED});
+      const member=()=>json({user:{id,bot:!!m.bot},nick:m.nick??null,roles:m.roles,pending:!!m.pending,joined_at:m.joined_at??JOINED});
+      if(method==='GET')return member();
+      if(method==='PATCH'){
+        assert.equal(path,'/guilds/'+GUILD+'/members/'+CANDIDATE);
+        assert.equal(row?.status,'approved','Nickname changed before persisted approval');
+        assert.equal(row.reviewer,STAFF);
+        assert.deepEqual(body,{nick:row.nick},'Only change the guild nickname from the submitted form');
+        nickEvents.push(body.nick);
+        m.nick=body.nick;
+        return member();
+      }
       assert.equal(id,CANDIDATE);assert.equal(p[5],'roles');
       const role=p[6];
       if(flags.failOnce&&role===USMC){flags.failOnce=false;return json({code:50013},403)}
@@ -230,7 +240,7 @@ function scenario(){
     assert.ok(alerts()[0].embeds[0].title.includes(data.ref));
     assert.equal(row.status,'pending');assert.equal(challenges.size,0);
     assert.equal(alerts().length,1);assert.deepEqual(alerts()[0].reactions['🔎'],[BOT]);
-    assert.deepEqual(roleEvents,[]);return form;
+    assert.deepEqual(roleEvents,[]);assert.deepEqual(nickEvents,[]);return form;
   }
   const react=(post,emoji,id)=>{post.reactions[emoji]=[...new Set([...(post.reactions[emoji]||[]),id])]};
   async function open(){
@@ -240,7 +250,7 @@ function scenario(){
     assert.deepEqual(Object.keys(card.reactions).sort(),['✅','❌'].sort());
     return card;
   }
-  return {actors,admissions,flags,posts,roleEvents,notes,challenges,calls,invoke,code,queue,dm,alerts,prepare,intake,react,open,
+  return {actors,admissions,flags,posts,roleEvents,nickEvents,notes,challenges,calls,invoke,code,queue,dm,alerts,prepare,intake,react,open,
     get row(){return row},advance:n=>{clock+=n}};
 }
 
@@ -249,6 +259,7 @@ async function test(name,run){
   const s=scenario();
   try{
     const comment=await run(s);
+    if(s.row?.status!=='approved')assert.deepEqual(s.nickEvents,[],'No nickname change without approval');
     const expectedWarnings=name.startsWith('Failure of ')||name.startsWith('Partial Discord role grant') ? 1:0;
     assert.equal(s.notes.length,expectedWarnings,'unexpected warning count');
     for(const entry of s.notes){
@@ -268,8 +279,10 @@ await test('New member / confirmed form, public alert, private review, approval 
   await s.queue();assert.equal(s.dm(OUTSIDER).length,0);assert.equal(s.dm(CANDIDATE).length,1);
   const card=await s.open();
   s.react(card,'✅',OUTSIDER);await s.queue();assert.deepEqual(s.roleEvents,[]);
+  assert.deepEqual(s.nickEvents,[]);assert.equal(s.actors[CANDIDATE].nick,'Old Name');
   s.react(card,'✅',STAFF);await s.queue();await s.queue();
   assert.equal(s.row.status,'approved');assert.equal(s.row.review_state.closed,true);
+  assert.deepEqual(s.nickEvents,[submitted.nick]);assert.equal(s.actors[CANDIDATE].nick,submitted.nick);
   assert.deepEqual(s.roleEvents,[['PUT',PLAYER],['PUT',USMC],['DELETE',NOVICE]]);
   assert.deepEqual(s.actors[CANDIDATE].roles,[KEEP,PLAYER,USMC]);
   assert.equal(s.dm(CANDIDATE).length,2);assert.equal(s.alerts().length,1);
@@ -277,6 +290,23 @@ await test('New member / confirmed form, public alert, private review, approval 
   assert.ok(grant.includes('031492')&&grant.includes('#activate/')&&grant.includes('24 часа'));
   assert.ok(!JSON.stringify([...s.dm(STAFF),...s.alerts(),...s.notes,s.row]).includes('031492'));
   assert.equal(s.dm(STAFF).length,1);assert.ok(!JSON.stringify(card).includes(fields.nick));
+});
+await test('Discord nickname limit rejects 33 characters and accepts exactly 32',async s=>{
+  const form=await s.prepare(),nick='A'.repeat(32);
+  assert.deepEqual(await s.invoke({...form,nick:nick+'x'}),[400,{error:'invalid'}]);
+  assert.ok(!s.row);assert.equal(s.alerts().length,0);
+  assert.equal((await s.invoke({...form,nick}))[0],200);
+  assert.equal(s.row.nick,nick);
+  s.react(s.alerts()[0],'🔎',STAFF);await s.queue();
+  s.react(s.dm(STAFF)[0],'✅',STAFF);await s.queue();
+  assert.deepEqual(s.nickEvents,[nick]);assert.equal(s.actors[CANDIDATE].nick,nick);
+});
+await test('Already matching guild nickname needs no update',async s=>{
+  s.actors[CANDIDATE].nick=fields.nick;
+  await s.intake();const card=await s.open();
+  s.react(card,'✅',STAFF);await s.queue();await s.queue();
+  assert.equal(s.row.status,'approved');assert.equal(s.row.review_state.closed,true);
+  assert.deepEqual(s.nickEvents,[]);
 });
 for(const [label,role] of [['RT Team',TEAM],['Senior Admin',SENIOR],['Supreme Administrator',TOP]]){
   await test(label+' / denied as applicant', async s=>{
@@ -358,8 +388,10 @@ await test('Reviewer loses staff role before decision',async s=>{
 await test('Partial Discord role grant / retry without losing the newcomer role',async s=>{
   await s.intake();const card=await s.open();s.flags.failOnce=true;s.react(card,'✅',STAFF);
   const first=await s.queue(true);assert.equal(first.errors,1);assert.equal(s.row.status,'approving');
+  assert.deepEqual(s.nickEvents,[]);
   assert.deepEqual(s.actors[CANDIDATE].roles,[NOVICE,KEEP,PLAYER]);
   await s.queue();assert.equal(s.row.status,'approved');assert.deepEqual(s.roleEvents,[['PUT',PLAYER],['PUT',USMC],['DELETE',NOVICE]]);
+  assert.deepEqual(s.nickEvents,[fields.nick]);
 });
 await test('Origin and queue authorization',async s=>{
   assert.equal((await s.invoke({action:'code',uid:CANDIDATE},'',{origin:'https://other.invalid'}))[0],403);

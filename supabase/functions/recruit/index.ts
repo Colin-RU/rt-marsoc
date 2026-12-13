@@ -24,7 +24,7 @@ async function discordClient(){
   for(let n=0;n<3;n++){
    const res=await fetch('https://discord.com/api/v10'+path,{method,headers:{
      'User-Agent':'DiscordBot ('+links+', 1.0)','Content-Type':'application/json','Authorization':'Bot '+token,
-     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent("RT Military | MARSOC application")}: {})
+     ...(method==='PUT'||method==='DELETE'||(method==='PATCH'&&path.startsWith('/guilds/'+guild+'/members/'))?{'X-Audit-Log-Reason':encodeURIComponent("RT Military | MARSOC application")}: {})
     },body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10500)})
    const answer=await res.json().catch(()=>null)
    if(res.ok) return answer
@@ -66,7 +66,7 @@ const uidPattern=/^[1-9][0-9]{16,19}$/
 const proofPattern=/^[a-f0-9-]{36}$/
 function applicationFields(data:any){
  expect(data.consent===true)
- const nick=clean(data.nick,2,40),experience=clean(data.experience,1,64),about=clean(data.about,10,420),schedule=clean(data.schedule,2,96)
+ const nick=clean(data.nick,2,32),experience=clean(data.experience,1,64),about=clean(data.about,10,420),schedule=clean(data.schedule,2,96)
  expect(!/(https?:|discord\.gg|www\.|@everyone|@here)/i.test([nick,experience,about,schedule].join(' ')))
  return {nick,experience,about,schedule}
 }
