@@ -119,15 +119,38 @@ async function session(r:Request, requireUpload=true){
  return user
 }
 const studyFiles=["library-v1/acre152.png","library-v1/ambush.jpg","library-v1/comms.jpg","library-v1/cqb.jpg","library-v1/debrief.jpg","library-v1/field.jpg","library-v1/map.jpg","library-v1/recovery.jpg","library-v1/start.jpg","library-v1/team.jpg","library-v1/transport.jpg"]
+const handbookFiles=[
+  "library-v2/corps.png",
+  "library-v2/rank1.png",
+  "library-v2/rank2.png",
+  "library-v2/rank3.png",
+  "library-v2/rank4.png",
+  "library-v2/rank5.png",
+  "library-v2/rank6.png",
+  "library-v2/rank7.png",
+  "library-v2/rank8.png",
+  "library-v2/rank9.png",
+  "library-v2/rtVehicle1.png",
+  "library-v2/rtVehicle2.png",
+  "library-v2/rtVehicle3.png",
+  "library-v2/mapKeys.png",
+  "library-v2/mapChannels.png",
+  "library-v2/fieldOrder.png",
+  "library-v2/fieldMap.png",
+  "library-v2/signalStop.png",
+  "library-v2/signalThree.png",
+  "library-v2/signalGo.png",
+  "library-v2/rtFlight.png"
+]
 async function library(r:Request){
  const user=await session(r,false)
  const [row]=await sql`select guide,illustrations from private.rt_exam_catalog where id='rt'`
  expect(row,503,'service')
- const signed=await storage.createSignedUrls(studyFiles,3600)
- expect(!signed.error && signed.data?.length===studyFiles.length,503,'service')
+ const signed=await storage.createSignedUrls([...studyFiles,...handbookFiles],3600)
+ expect(!signed.error && signed.data,503,'service')
  const images: Record<string,string>={}
  for(const file of signed.data||[]){
-  expect(file.path&&file.signedUrl,503,'service')
+  if(!file.path||!file.signedUrl)continue
   images[file.path!.split('/').pop()!.split('.')[0]]=file.signedUrl
  }
  const exams=await quizLibrary(sql,user.uid)
