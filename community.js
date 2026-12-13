@@ -9,6 +9,7 @@
   const errors={
     invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
     membership:'Проверьте Discord ID. Для входа нужно состоять на сервере RT в Discord и принять его правила.',
+    approval:'Для этого Discord ID пока нет допуска. Если вы уже подали заявку, дождитесь решения RT Team в Discord.',
     dm:'Разрешите личные сообщения от участников сервера RT, затем запросите новый код.',
     code:'Код не подошёл или истёк. Проверьте шесть цифр либо запросите новый код.',
     rate:'Слишком много попыток. Повторите позже.',
@@ -62,11 +63,11 @@
     el.querySelectorAll('video').forEach(v=>v.pause());
     if(el===main&&previewURL){URL.revokeObjectURL(previewURL);previewURL=null}
   }
-  function endSession(expired=false){
+  function endSession(expired=false,reason=''){
     if(auth)void request({action:'logout'}).catch(()=>{});
     clearTimeout(expiresTimer);auth=null;challenge=null;serial++;
     updateAccess();
-    window.RTStudy?.lock();
+    window.RTStudy?.lock(main.open?'':reason);
     if(promptBox.open)promptBox.close();
     if(viewer.open)viewer.close();
     stopMedia(main);panel.replaceChildren();
@@ -75,9 +76,11 @@
   }
   async function request(payload,options={}){
     const {file,title,guest=false}=options;
+    const session=auth;
     const headers={'Content-Type':file?.type||'application/json'};
     if(!guest){
-      if(!auth||(!active()&&payload?.action!=='logout'))throw Error('expired');
+      if(!auth)throw Error('expired');
+      if(!active()&&payload?.action!=='logout'){endSession(true);throw Error('expired')}
       headers['X-RT-Session']=auth.token;
     }
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
@@ -89,12 +92,26 @@
       throw e
     });
     const data=await response.json().catch(()=>({}));
+    if(!guest&&payload?.action!=='logout'){
+      if(auth!==session)throw Error('expired');
+      const denied=['approval','membership'].includes(data?.error);
+      if(!active()||response.status===401||data?.error==='expired'||denied||
+          (response.status===403&&['unit','library'].includes(payload?.action))){
+        const reason=denied?errors[data.error]:response.status===403?errors.forbidden:errors.expired;
+        endSession(!denied,reason);
+        if(denied&&main.open)notice(errors[data.error],true);
+        throw Object.assign(Error(data?.error||'expired'),{status:response.status});
+      }
+    }
     if(data?.error==='rate'){
       if(file)throw Error('uploadRate');
       if(payload?.action==='code')throw Error('codeRate')
     }
     if(!response.ok||!data?.ok)throw Object.assign(Error(data?.error||'service'),{status:response.status});
     return data;
+  }
+  function unitRequest(section,operation='list',data={}){
+    return request({action:'unit',section,operation,data})
   }
   async function loadLibrary(){
     const session=auth;
@@ -171,17 +188,27 @@
   function login(previous=''){
     resetUI(challenge?'Проверьте Discord':'Вход через Discord');
     const who=challenge?.uid||previous;
-    const intro=tab==='account'?'Войти на сайт могут все участники Discord-сервера RT, которые приняли правила.':tab==='pending'?reviewAccess:uploadAccess;
+    const intro=tab==='account'?'Вход для игроков с одобренной заявкой и администрации RT Team.':tab==='pending'?reviewAccess:uploadAccess;
     panel.innerHTML=`<form method="dialog" class="cm-login">
       ${challenge?`<p>Введите код из личного сообщения бота RT для профиля с ID <strong>${esc(who)}</strong>. Код действует 10 минут.</p>
         <label>Код подтверждения<input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="000000" required autocomplete="one-time-code"></label>
         <button type="button" class="cm-link cm-back">Изменить ID или запросить код ещё раз</button>`:
-        `<p>${intro} Разрешите личные сообщения от участников сервера, чтобы получить код от бота.</p>
+        `<p>${intro} Бот пришлёт код в личные сообщения Discord. Код только подтверждает вашу личность.</p>
         <label>Ваш Discord ID<input name="uid" inputmode="numeric" pattern="[1-9][0-9]{16,19}" maxlength="20" placeholder="17–20 цифр" value="${esc(who)}" required autocomplete="off"></label>
         <details><summary>Где найти Discord ID?</summary><p>В Discord включите «Настройки пользователя» → «Расширенные» → «Режим разработчика». В меню своего профиля выберите «Копировать ID пользователя».</p></details>`}
       <button class="btn red" type="submit">${challenge?'Подтвердить вход':'Получить код в Discord'}${icon('arrow')}</button>
-      <p class="cm-note">Вход действует 60 минут в этой вкладке.</p></form>`;
+      <p class="cm-note">Вход действует до часа в этой вкладке. При обновлении страницы войдите заново.</p></form>
+      <div class="cm-apply"><strong>Впервые в RT?</strong><p>Для регистрации нажмите «Подать заявку». Доступ откроется после одобрения RT Team.</p>
+      <button class="textlink" type="button">Подать заявку ${icon('arrow')}</button></div>`;
     const form=panel.querySelector('form');
+    panel.querySelector('.cm-apply button').onclick=()=>{
+      if(busy)return;
+      const uid=challenge?.uid||form.elements.uid?.value;
+      challenge=null;main.close();
+      id('joinButton').click();
+      const field=id('candidate').elements.uid;
+      if(!field.value&&/^[1-9][0-9]{16,19}$/.test(uid||''))field.value=uid;
+    };
     form.querySelector('.cm-back')?.addEventListener('click',()=>{challenge=null;login(who)});
     form.onsubmit=e=>{
       e.preventDefault();
@@ -415,7 +442,7 @@
   main.onclose=()=>{
     if(main.open)return;
     serial++;stopMedia(main);panel.replaceChildren();notice();clearReview();refresh();
-    if(tab==='account'&&!active()&&/^#(guide|training|tests)(\/|$)/.test(location.hash))location.hash='#about'
+    if(tab==='account'&&!active()&&window.RTStudy?.restrictedPage())location.hash='#about'
   };
   viewer.onclose=()=>{if(!viewer.open){stopMedia(viewer);viewer.replaceChildren()}};
   promptBox.onclose=()=>{if(!promptBox.open)promptBox.replaceChildren()};
@@ -423,7 +450,7 @@
   memberAccess?.addEventListener('click',()=>{if(active())endSession();else open('account')});
   updateAccess();
   window.RTGallery=Object.freeze({
-    isStaff,loadLibrary,
+    isStaff,active,loadLibrary,unitRequest,
     moderate(mediaId){
       if(isStaff()&&typeof mediaId==='string'&&mediaId)decide('delete',mediaId)
     }

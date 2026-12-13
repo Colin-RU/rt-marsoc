@@ -1,0 +1,124 @@
+/* Player area. All selectors stay under the unit module. */
+.ru-unit { --ru-muted:#53565b; --ru-wine:#9c1422; min-width:0; overflow-wrap:anywhere }
+.ru-unit .ru-cover { padding:clamp(30px,3.8vw,60px) 0 0 }
+.ru-unit .ru-cover::before { background:linear-gradient(95deg,#080a0ef7,#090b10bc 52%,#090b0f38),url(assets/team.jpg) center 42% / cover }
+.ru-awards .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/coast.jpg) }
+.ru-reports .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/hangar.jpg) }
+.ru-unit .kicker { font-size:13px; margin-bottom:15px }
+.ru-unit .ru-cover h1 { font-size:clamp(36px,5.25vw,78px); line-height:1.15; letter-spacing:-.018em; text-wrap:balance }
+.ru-unit .ru-cover h1:focus { outline:none }
+.ru-unit .readtabs { display:flex; gap:clamp(18px,3.2vw,56px); margin-top:clamp(22px,2.4vw,36px); align-items:stretch }
+.ru-unit .readtabs a { display:flex; align-items:center; min-height:46px; padding:10px 0 13px; color:#dcdee1; text-decoration:none; border-bottom:4px solid transparent; font:550 16px/1.26 var(--cond); letter-spacing:.045em; text-transform:uppercase }
+.ru-unit .readtabs a:hover, .ru-unit .readtabs [aria-current] { color:white; border-bottom-color:#ee233b }
+.ru-unit .ru-main { max-width:1220px; min-height:44vh; padding:clamp(30px,3.4vw,50px) 0 clamp(58px,7vw,98px) }
+.ru-unit .ru-overview, .ru-unit .ru-filters, .ru-unit .ru-meta, .ru-unit .ru-controls, .ru-unit .ru-buttons,
+.ru-unit .ru-bottom, .ru-unit .ru-formhead, .ru-unit .ru-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.ru-unit .ru-overview, .ru-unit .ru-head, .ru-unit .ru-formhead { justify-content:space-between }
+.ru-unit .ru-overview { gap:18px }
+.ru-unit .ru-overview > div:first-child { flex:1 1 420px; min-width:0 }
+.ru-unit .ru-count { display:block; font:600 clamp(25px,2.6vw,36px)/1.2 var(--cond); letter-spacing:-.015em }
+.ru-unit .ru-access { font-size:15px; color:var(--ru-muted); margin-top:8px; line-height:1.5 }
+.ru-unit .ru-create:empty, .ru-unit .ru-status:empty, .ru-unit .ru-feedback:empty,
+.ru-unit .ru-bottom:empty, .ru-unit .ru-directory:empty { display:none }
+.ru-unit .btn { font-size:15px; min-height:48px; height:auto; gap:16px; padding:12px 23px; white-space:normal; letter-spacing:.04em }
+.ru-unit .ru-filters { margin:24px 0; gap:10px; align-items:stretch }
+.ru-unit .ru-search { display:flex; position:relative; flex:1 1 220px; margin:0; min-width:0; align-items:center }
+.ru-unit .ru-search svg { position:absolute; margin-left:14px; color:var(--ru-muted); pointer-events:none }
+.ru-unit .ru-search input { margin:0; padding:10px 14px 10px 46px; min-height:48px; appearance:none; border-color:#c3c4c6 }
+.ru-unit .ru-button:not(.btn), .ru-unit [data-do="expand"] {
+  min-height:42px; padding:9px 16px; font:600 14px/1.3 var(--body); border:1px solid #b9b9b7;
+}
+.ru-unit .ru-button:not(.btn):hover, .ru-unit .ru-mine[aria-pressed=true] {
+  background:var(--ink); color:#fff; border-color:var(--ink)
+}
+.ru-unit .ru-button.ru-danger { color:var(--ru-wine); border:1px solid transparent }
+.ru-unit .ru-button.ru-danger:hover { color:var(--ru-wine); border-color:var(--ru-wine); background:#f9eeee }
+.ru-unit .ru-status:not(:empty) { padding:14px 18px; font-size:15px; color:#145638; background:#e5eee7; border-left:3px solid #387553; margin-bottom:20px; scroll-margin-block:22px }
+.ru-unit .ru-status.ru-error, .ru-unit .ru-feedback:not(:empty) { color:var(--ru-wine); background:#f6e5e4; border-left:3px solid var(--red) }
+.ru-unit .ru-head { color:#fff; background:#16181b; border-left:4px solid var(--red); padding:16px 22px; gap:10px }
+.ru-unit .ru-head h2 { font-size:24px; line-height:1.24; letter-spacing:.008em }
+.ru-unit .ru-head span { font-size:14px; color:#e4e6e9 }
+.ru-unit .ru-group { background:#fff; margin-top:22px }
+.ru-unit .ru-wait .ru-head { background:#3a3b3e; border-color:#a1a1a1 }
+.ru-unit .ru-group h3 {
+  background:#eae9e5; color:#28292d; padding:13px 26px; font:600 17px/1.35 var(--cond); letter-spacing:.04em;
+}
+.ru-unit .ru-group ul { padding:0; margin:0; list-style:none }
+.ru-unit .ru-person { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto; gap:14px 24px; align-items:center; padding:15px 26px; border-bottom:1px solid #e1e1dc; font-size:15px }
+.ru-unit .ru-person:last-child { border-bottom-color:var(--rule) }
+.ru-unit .ru-person.ru-lead { background:#fff9f6; box-shadow:inset 4px 0 0 var(--red) }
+.ru-unit .ru-lead > div:nth-child(2) { color:var(--ru-wine); font-weight:600 }
+.ru-unit .ru-person strong { font-size:16px; font-weight:650 }
+.ru-unit .ru-person small, .ru-unit .ru-bottom small { display:block; color:var(--ru-muted); font:400 13px/1.45 var(--body); margin-top:3px }
+.ru-unit .ru-person .ru-button { min-width:118px }
+.ru-unit .ru-self { display:inline-block; font:600 12px/1.3 var(--cond); text-transform:uppercase; letter-spacing:.08em; margin-left:9px; vertical-align:2px; padding:2px 6px; background:#f8e6e7; color:var(--ru-wine) }
+.ru-unit .ru-entry { background:#fff; padding:clamp(22px,2.2vw,34px); border-top:2px solid var(--ink); border-bottom:1px solid var(--rule) }
+.ru-unit .ru-entry + .ru-entry { margin-top:18px }
+.ru-unit .ru-entry h2 { font-size:clamp(24px,2.1vw,32px); line-height:1.3; letter-spacing:0; margin:9px 0 0; text-transform:none }
+.ru-unit .ru-meta { font-size:14px; color:var(--ru-muted); gap:5px 15px }
+.ru-unit .ru-meta strong { color:var(--ru-wine); font-weight:650 }
+.ru-unit .ru-copy { color:#2b2d32; margin:14px 0 0; white-space:pre-wrap; max-width:86ch }
+.ru-unit .ru-brief { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden }
+.ru-unit .ru-bottom { gap:10px 16px; margin-top:20px }
+.ru-unit .ru-controls { margin-left:auto; gap:5px }
+.ru-unit [data-do="expand"] { color:var(--ru-wine); padding:4px 0; border:0 }
+.ru-unit [data-do="expand"]:hover { text-decoration:underline; text-underline-offset:4px }
+.ru-unit .ru-directory { margin-top:25px; padding:5px 0; border-block:1px solid var(--rule) }
+.ru-unit .ru-directory summary { font:600 17px/1.5 var(--cond); text-transform:uppercase; padding:14px 0; letter-spacing:.03em }
+.ru-unit .ru-directory summary::marker, .ru-unit .ru-directory li::marker { color:var(--red) }
+.ru-unit .ru-directory ol { padding-left:28px; margin:2px 0 16px; columns:2 340px; column-gap:48px }
+.ru-unit .ru-directory li { padding:4px 0 6px 6px; font-size:15px; break-inside:avoid }
+.ru-unit .ru-empty { padding:clamp(34px,4.4vw,58px) 20px; text-align:center; background:#eeede9; border-block:1px solid var(--rule) }
+.ru-unit .ru-empty strong { font:600 23px/1.3 var(--cond); display:block }
+.ru-unit .ru-empty p { font-size:15px; color:var(--ru-muted); margin-top:9px }
+.ru-unit .ru-empty .ru-button { margin-top:16px }
+.ru-unit .ru-dialog { width:min(94vw,630px); max-height:92vh; max-height:92dvh; border-top:4px solid var(--red); overflow:auto }
+.ru-unit .ru-form { padding:12px clamp(18px,3.5vw,36px) clamp(22px,3.5vw,36px); min-width:0 }
+.ru-unit .ru-formhead .kicker { margin:0; font-size:12px; letter-spacing:.12em }
+.ru-unit .ru-formhead [data-do="cancel"] { display:grid; place-items:center; width:44px; height:44px; margin-right:-9px }
+.ru-unit .ru-formhead [data-do="cancel"]:hover { color:var(--red) }
+.ru-unit .ru-form h2 { font-size:clamp(30px,3vw,42px); line-height:1.15; margin:7px 0 21px }
+.ru-unit .ru-form textarea, .ru-unit .ru-form input, .ru-unit .ru-form select { min-width:0; max-width:100%; min-height:46px; margin-top:6px; border:1px solid #b8b8b5 }
+.ru-unit .ru-form input[type=date] { appearance:none }
+.ru-unit .ru-form label { margin-top:16px; line-height:1.4 }
+.ru-unit .ru-note, .ru-unit .ru-length { font:400 13px/1.4 var(--body); color:var(--ru-muted) }
+.ru-unit .ru-length { text-align:right; display:block; margin-top:5px; font-variant-numeric:tabular-nums }
+.ru-unit .ru-target { font-weight:650; font-size:18px; margin-bottom:9px; color:var(--ru-wine) }
+.ru-unit .ru-notify, .ru-unit .ru-feedback:not(:empty) { padding:12px 16px; font-size:14px; line-height:1.48; margin-top:18px }
+.ru-unit .ru-notify { background:#e8e7e2; color:#3e4044; border-left:3px solid #31333a }
+.ru-unit .ru-buttons { margin-top:22px; gap:9px }
+.ru-unit .ru-buttons > .ru-button { min-height:48px }
+.ru-unit .ru-buttons .ru-danger { margin-left:auto }
+@media (max-width:740px) {
+  .ru-unit .ru-person { grid-template-columns:minmax(0,1fr) auto; padding:14px 17px; gap:4px 12px }
+  .ru-unit .ru-person > div:nth-child(2) { grid-row:2; grid-column:1; font-size:14px }
+  .ru-unit .ru-person .ru-button { grid-column:2; grid-row:1/3; min-width:0; padding:8px 11px }
+  .ru-unit .ru-group h3 { padding:12px 17px }
+  .ru-unit .ru-head { padding:14px 16px }
+  .ru-unit .ru-head h2 { font-size:21px }
+  .ru-unit .ru-directory ol { columns:1 }
+  .ru-unit .ru-filters { flex-wrap:wrap; margin:20px 0; gap:8px }
+  .ru-unit .ru-filters .ru-search { flex-basis:100% }
+  .ru-unit .ru-filters .ru-button { flex:1 1 auto; padding:11px 8px; font-size:14px }
+  .ru-unit .ru-buttons .ru-danger { margin-left:0 }
+  .ru-unit .ru-status:not(:empty), .ru-unit .ru-access { font-size:14px }
+  .ru-unit .ru-copy { font-size:15px }
+  .ru-unit .ru-meta { font-size:13px }
+  .ru-unit .ru-cover h1 { font-size:clamp(34px,7.4vw,46px) }
+  .ru-unit .readtabs { gap:16px }
+  .ru-unit .readtabs a { font-size:14px; letter-spacing:.03em }
+}
+@media (max-width:520px) {
+  .ru-unit .ru-main { padding-top:24px }
+  .ru-unit .ru-create, .ru-unit .ru-create .btn { width:100% }
+  .ru-unit .readtabs { display:grid; grid-template-columns:1.17fr 1.05fr .77fr; gap:9px; margin-top:15px }
+  .ru-unit .readtabs a { letter-spacing:.01em; font-size:14px; line-height:1.28; text-wrap:balance; min-height:60px; padding-block:9px }
+  .ru-unit .ru-person .ru-button { font-size:13px; padding:8px }
+  .ru-unit .ru-controls { width:100%; margin-left:0 }
+  .ru-unit .ru-entry { padding:18px }
+  .ru-unit .ru-dialog { width:96vw; max-width:96vw }
+  .ru-unit .ru-form { padding-top:6px }
+  .ru-unit .ru-formhead .kicker { font-size:11px }
+  .ru-unit .ru-formhead .kicker::before { width:19px }
+  .ru-unit .ru-form .btn { padding:11px 14px; gap:10px }
+}

@@ -9,9 +9,17 @@ let slide=0;
 const captions={hero:'Ночные учения морской пехоты США',coast:'Морские пехотинцы на побережье',team:'Учения Raven, Нэшвилл',hangar:'Совместные занятия в ангаре',training:'Учения в Южной Корее',climb:'Marine Raiders на морских учениях',dive:'Учения Caribbean Coastal Warrior',jump:'Учения в Филиппинском море',swim:'Центр подготовки Marine Raiders',course:'Занятия на базе Кэмп-Хансен'};
 const scenes=['hero','coast','team','jump'];
 const menu=$('#menuToggle'), media=$('#media'), join=$('#join'), player=$('#player');
-function setMenu(open){menu.setAttribute('aria-expanded',String(open));$('#navigation').classList.toggle('open',open)}
+const unitNav=$('#unitNav'), unitToggle=$('#unitToggle');
+function setUnitMenu(open){unitToggle.setAttribute('aria-expanded',String(open))}
+function setMenu(open){
+ menu.setAttribute('aria-expanded',String(open));
+ $('#navigation').classList.toggle('open',open);
+ if(!open)setUnitMenu(false)
+}
 menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true');
-document.addEventListener('click',e=>{if(!menu.contains(e.target))setMenu(false)});
+unitToggle.onclick=()=>setUnitMenu(unitToggle.getAttribute('aria-expanded')!=='true');
+unitNav.addEventListener('focusout',e=>{if(!unitNav.contains(e.relatedTarget))setUnitMenu(false)});
+document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!unitToggle.contains(e.target))setMenu(false)});
 const film=$('#heroFilm'),motion=$('#motion');
 let stopped=reduce.matches,inFrame=!('IntersectionObserver' in window),blocked=false;
 function motionLabel(){
@@ -82,7 +90,11 @@ $$('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
  if(e.target===box&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))box.close()
 }));
 document.addEventListener('keydown',e=>{
- if(e.key==='Escape')setMenu(false);
+ if(e.key==='Escape'){
+  if(unitToggle.getAttribute('aria-expanded')==='true')unitToggle.focus();
+  else if(menu.getAttribute('aria-expanded')==='true')menu.focus();
+  setMenu(false)
+ }
 });
 const form=$('#candidate'), feedback=$('#feedback'), send=form.querySelector('button[type="submit"]');
 let session='',busy=false;
@@ -104,7 +116,7 @@ const messages={
  invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
  membership:'Проверьте ID своего профиля. Вступите в Discord RT и примите правила сервера, прежде чем получить код.',
  dm:'Включите личные сообщения от участников сервера RT. Запросить код повторно можно через 65 секунд.',
- member:'У вас уже есть доступ к сообществу. Игрокам RT, участникам USMC и администрации код для вступления не нужен. Для публикации откройте «Галерея» → «Добавить материал».',
+ member:'У вас уже есть доступ к игре. Если не удаётся войти на сайт, обратитесь в RT Team.',
  existing:'Анкета уже поступила. Дождитесь ответа в Discord. Повторная подача доступна через 12 часов после отправки и завершения проверки.',
  code:'Проверьте шесть цифр. Код действует 10 минут, доступно пять попыток. Можно вернуться к анкете и запросить новый.',
  rate:'Слишком много попыток. Между запросами кода должно пройти не меньше 65 секунд. Если лимит исчерпан, попробуйте позже.',
@@ -347,10 +359,16 @@ function showLibrary(data){
  if(!data||!Array.isArray(data.guide)||!data.tests||!data.images||!Array.isArray(data.training))return false;
  guide=data.guide;training=data.training;window.RT_TESTS=data.tests;window.RT_IMAGES=data.images;
  lastValidated=Date.now();
- for(const element of $$('[data-members]'))element.hidden=false;
  return true
 }
-function restrictedPage(){return /^#(guide|tests|training)(\/|$)/.test(location.hash)}
+const unitSections=['roster','awards','reports'];
+const studySections=['guide','training','tests'];
+const currentSection=()=>location.hash.slice(1).split('/')[0];
+function restrictedPage(){return unitSections.includes(currentSection())||studySections.includes(currentSection())}
+function setMemberLinks(enabled){
+ for(const element of $$('[data-members]'))element.hidden=!enabled;
+ for(const element of $$('[data-guest]'))element.hidden=enabled;
+}
 const accessButton=$('#memberAccess');
 const accessNotice=$('#accessNotice');
 const retryStudy=$('#retryStudy');
@@ -363,49 +381,75 @@ async function recheckLibrary(force=false){
  const result=await window.RTGallery.loadLibrary();
  if(result){
   const first=!guide.length;
-  if(showLibrary(result)&&first)route();
+  if(showLibrary(result)&&first&&studySections.includes(currentSection()))route();
   accessNotice.hidden=true
  }else if(!guide.length&&accessButton.textContent==='Выйти')memberNotice(false)
 }
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
- loading:()=>memberNotice(true),
+ restrictedPage,
+ loading(){
+  setMemberLinks(true);
+  if(unitSections.includes(currentSection()))route();
+  else memberNotice(true)
+ },
  failed:()=>memberNotice(false),
  unlock(data){
   if(!showLibrary(data)){memberNotice(false);return}
   accessNotice.hidden=true;
+  if(unitSections.includes(currentSection()))return;
   if(restrictedPage())route();
   else if(!document.querySelector('dialog[open]')&&!location.hash.startsWith('#gallery'))location.hash='#guide'
  },
- lock(){
+ lock(reason=''){
+  window.RTUnit?.close();setMenu(false);
+  for(const viewer of $$('dialog.lesson-viewer')){if(viewer.open)viewer.close();viewer.remove()}
   lastValidated=0;guide=[];training=[];window.RT_TESTS={};window.RT_IMAGES={};
   quizSessions.clear();clearInterval(ticking);reading.replaceChildren();accessNotice.hidden=true;
-  for(const element of $$('[data-members]'))element.hidden=true;
+  setMemberLinks(false);
   if(restrictedPage()){history.replaceState(null,'','#about');route()}
+  if(reason){
+   retryStudy.hidden=true;
+   accessNotice.querySelector('span').textContent=reason;
+   accessNotice.hidden=false
+  }
  }
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheckLibrary()});
 setInterval(()=>{if(!document.hidden)recheckLibrary()},120000);
 function route(){
+ window.RTUnit?.close();setMenu(false);
+ if(!window.RTGallery?.active())accessNotice.hidden=true;
+ clearInterval(ticking);ticking=null;
  if(/^#guide\/force-recon(\/|$)/.test(location.hash))history.replaceState(null,'',location.hash.replace('force-recon','marsoc'));
  const [section,id,part]=location.hash.slice(1).split('/');
- const isBook=['guide','training','tests'].includes(section);
+ const isBook=studySections.includes(section), isUnit=unitSections.includes(section);
+ const isPrivate=isBook||isUnit;
  const scrollToChapter=isBook&&id&&!reading.hidden;
- if(isBook&&!guide.length){
+ if(isPrivate&&(!window.RTGallery?.active()||(isBook&&!guide.length))){
   $('#homeView').hidden=false;reading.hidden=true;reading.replaceChildren();syncFilm();
   document.title='Вход | RT MARSOC';
   requestAnimationFrame(()=>{
-   if(!restrictedPage()||guide.length)return;
-   if(accessButton.textContent==='Выйти'){memberNotice(true);recheckLibrary(true)}
-   else if(!document.querySelector('dialog[open]'))accessButton.click()
+   if(!restrictedPage())return;
+   if(window.RTGallery?.active()){
+    if(studySections.includes(currentSection())&&!guide.length){memberNotice(true);recheckLibrary(true)}
+   }else if(!document.querySelector('dialog[open]'))accessButton.click()
   });
   return
  }
  if(isBook)recheckLibrary();
- clearInterval(ticking);ticking=null;
- $('#homeView').hidden=isBook;reading.hidden=!isBook;
+ $('#homeView').hidden=isPrivate;reading.hidden=!isPrivate;
  syncFilm();
  $$('#navigation a').forEach(a=>a.classList.toggle('active',a.hash==='#'+section));
+ unitToggle.classList.toggle('active',isUnit);
+ if(isUnit){
+  reading.replaceChildren();
+  document.title=$('#unitLinks a.active').textContent+' | RT MARSOC';
+  if(window.RTUnit)window.RTUnit.open(reading,section,window.RTGallery.unitRequest);
+  else reading.textContent='Не удалось открыть раздел. Обновите страницу.';
+  window.scrollTo({top:0,behavior:'instant'});
+  return
+ }
  if(isBook){
   if(section==='tests'){testPage(id);return}
   book(section,id);
