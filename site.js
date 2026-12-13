@@ -97,55 +97,90 @@ document.addEventListener('keydown',e=>{
  }
 });
 const form=$('#candidate'), feedback=$('#feedback'), send=form.querySelector('button[type="submit"]');
-let session='',busy=false;
-function setStep(step){
- const submit=step===2;
- $('#fields').hidden=step!==1;$('#confirm').hidden=!submit;$('#done').hidden=step!==3;
- $('#joinTitle').textContent=['','Заявка на вступление','Проверьте Discord','Заявка отправлена'][step];
- form.hidden=step===3;form.elements.code.disabled=!submit;
- send.querySelector('span').textContent=submit?'Отправить заявку':'Получить код в Discord';
- feedback.textContent='';join.scrollTop=0;
- if(submit&&join.open)form.elements.code.focus()
+const memberCode=$('#memberCode'), joinTitle=$('#joinTitle');
+let applicantId='',busy=false,unseenReceipt=false;
+function showReceipt(ref=''){
+ form.hidden=!!ref;
+ unseenReceipt=!!ref&&!join.open;
+ $('#done').hidden=!ref;
+ $('#receipt').textContent=ref;
+ joinTitle.textContent=ref?'Подтвердите заявку в Discord':'Заявка на вступление';
+ join.scrollTop=0;
+ if(join.open)joinTitle.focus({preventScroll:true})
+}
+function setJoinError(message='',member=false){
+ feedback.textContent=message;
+ memberCode.hidden=!member;
+ send.hidden=member
 }
 $$('[data-join]').forEach(b=>b.onclick=()=>{
- if(form.hidden){form.reset();session='';setStep(1)}
- join.showModal()
+ if(join.open||window.RTGallery?.active())return;
+ if(form.hidden&&!unseenReceipt){
+  showReceipt();
+  form.elements.uid.value=applicantId
+ }
+ join.showModal();
+ unseenReceipt=false;
+ join.scrollTop=0
 });
-$('.backToForm').onclick=()=>{if(!busy){session='';form.elements.code.value='';setStep(1)}};
+form.elements.uid.addEventListener('input',()=>setJoinError());
+$$('[data-enter-code]').forEach(b=>b.onclick=()=>{
+ if(busy)return;
+ if(!window.RTGallery?.openCode){
+  showReceipt();
+  setJoinError('Не удалось открыть вход. Обновите страницу.');
+  feedback.scrollIntoView({block:'nearest'});
+  return
+ }
+ const uid=form.hidden?applicantId:form.elements.uid.value.trim();
+ join.close();
+ window.RTGallery.openCode(/^[1-9][0-9]{16,19}$/.test(uid)?uid:'')
+});
 const messages={
- invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и упоминаний.',
- membership:'Проверьте ID своего профиля. Вступите в Discord RT и примите правила сервера, прежде чем получить код.',
- dm:'Включите личные сообщения от участников сервера RT. Запросить код повторно можно через 65 секунд.',
- member:'У вас уже есть доступ к игре. Если не удаётся войти на сайт, обратитесь в RT Team.',
- existing:'Анкета уже поступила. Дождитесь ответа в Discord. Повторная подача доступна через 12 часов после отправки и завершения проверки.',
- code:'Проверьте шесть цифр. Код действует 10 минут, доступно пять попыток. Можно вернуться к анкете и запросить новый.',
- rate:'Слишком много попыток. Между запросами кода должно пройти не меньше 65 секунд. Если лимит исчерпан, попробуйте позже.',
+ invalid:'Проверьте заполнение полей. Используйте обычный текст без ссылок и массовых упоминаний.',
+ membership:'Проверьте свой Discord ID. Вступите в Discord RT и примите правила сервера перед отправкой заявки.',
+ dm:'Разрешите личные сообщения от участников сервера RT и повторите отправку через 65 секунд.',
+ member:'У вас уже есть доступ. Введите код из Discord или запросите новый. Повторно заполнять анкету не нужно.',
+ existing:'Проверьте личные сообщения Discord. Подтвердите заявку реакцией ✅ в течение 15 минут. Если уже подтвердили, дождитесь решения RT Team.',
+ rate:'Слишком много попыток. Между заявками нужно подождать 65 секунд. Если лимит исчерпан, попробуйте позже.',
  discord:'Не удалось связаться с Discord. Проверьте личные сообщения и повторите позже.',
  origin:'Откройте форму на сайте RT MARSOC и повторите попытку.',
  service:'Сервис временно недоступен. Ответы остались в форме. Попробуйте ещё раз или обратитесь в Discord к RT Team.'
 };
 form.onsubmit=async e=>{
- e.preventDefault(); if(busy)return;
+ e.preventDefault(); if(busy||form.hidden||send.hidden)return;
  const data=Object.fromEntries(new FormData(form));
+ if(data.website||data.consent!=='on'||!data.experience||!/^[1-9][0-9]{16,19}$/.test(data.uid)){
+  setJoinError(messages.invalid);return
+ }
  for(const k of ['nick','schedule','about']){
-  if(data[k].trim().length<(k==='about'?10:2)||/(https?:|discord\.gg|www\.|@everyone|@here)/i.test(data[k])){
-   feedback.textContent=messages.invalid; return
+  data[k]=data[k].trim();
+  if(data[k].length<(k==='about'?10:2)||/(https?:|discord\.gg|www\.|@everyone|@here)/i.test(data[k])){
+   setJoinError(messages.invalid); return
   }
  }
- const body=session?{...data,action:'submit',consent:data.consent==='on',session}:{action:'code',uid:data.uid,website:data.website};
- busy=true;send.disabled=true;feedback.textContent='';
- send.querySelector('span').textContent=session?'Отправляем…':'Запрашиваем код…';
+ const body={action:'apply',uid:data.uid,nick:data.nick,experience:data.experience,schedule:data.schedule,about:data.about,consent:true,website:''};
+ busy=true;send.disabled=true;$('#fields').disabled=true;setJoinError();
+ send.querySelector('span').textContent='Отправляем…';
  try{
   const res=await fetch('https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/recruit',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',credentials:'omit',body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const payload=await res.json();
-  if(!res.ok||!payload.ok)throw Error(payload.error||'service');
-  if(!session&&payload.session){ session=payload.session;setStep(2) }
-  else if(session&&payload.ref){$('#receipt').textContent=payload.ref;form.reset();session='';setStep(3)}
-  else throw Error('service')
+  if(window.RTGallery?.active())return;
+  if(!res.ok||!payload.ok||!payload.ref)throw Error(payload.error||'service');
+  applicantId=data.uid;
+  form.reset();
+  showReceipt(payload.ref)
  }catch(err){
-  feedback.textContent=messages[err.message]||messages.service;
-  send.querySelector('span').textContent=session?'Отправить заявку':'Получить код в Discord'
- }finally{busy=false;send.disabled=false}
+  if(window.RTGallery?.active())return;
+  setJoinError(Object.hasOwn(messages,err.message)?messages[err.message]:messages.service,err.message==='member');
+  if(join.open){
+   if(!memberCode.hidden)memberCode.focus();
+   feedback.scrollIntoView({block:'nearest'})
+  }
+ }finally{
+  busy=false;send.disabled=false;$('#fields').disabled=false;
+  send.querySelector('span').textContent='Отправить заявку'
+ }
 };
 const reading=$('#reading');
 const get=k=>{try{return localStorage.getItem('rt-v1-'+k)}catch{return null}};
@@ -369,7 +404,7 @@ function setMemberLinks(enabled){
  for(const element of $$('[data-members]'))element.hidden=!enabled;
  for(const element of $$('[data-guest]'))element.hidden=enabled;
 }
-const accessButton=$('#memberAccess');
+let checkingSession=true;
 const accessNotice=$('#accessNotice');
 const retryStudy=$('#retryStudy');
 function memberNotice(waiting){
@@ -383,23 +418,25 @@ async function recheckLibrary(force=false){
   const first=!guide.length;
   if(showLibrary(result)&&first&&studySections.includes(currentSection()))route();
   accessNotice.hidden=true
- }else if(!guide.length&&accessButton.textContent==='Выйти')memberNotice(false)
+ }else if(!guide.length&&window.RTGallery.active())memberNotice(false)
 }
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
  restrictedPage,
  loading(){
+  if(join.open)join.close();
+  applicantId='';form.reset();setJoinError();showReceipt();
   setMemberLinks(true);
   if(unitSections.includes(currentSection()))route();
-  else memberNotice(true)
+  else if(!checkingSession||restrictedPage())memberNotice(true)
  },
  failed:()=>memberNotice(false),
- unlock(data){
+ unlock(data,restoring=false){
   if(!showLibrary(data)){memberNotice(false);return}
   accessNotice.hidden=true;
   if(unitSections.includes(currentSection()))return;
   if(restrictedPage())route();
-  else if(!document.querySelector('dialog[open]')&&!location.hash.startsWith('#gallery'))location.hash='#guide'
+  else if(!restoring&&!document.querySelector('dialog[open]')&&!location.hash.startsWith('#gallery'))location.hash='#guide'
  },
  lock(reason=''){
   window.RTUnit?.close();setMenu(false);
@@ -407,7 +444,7 @@ window.RTStudy=Object.freeze({
   lastValidated=0;guide=[];training=[];window.RT_TESTS={};window.RT_IMAGES={};
   quizSessions.clear();clearInterval(ticking);reading.replaceChildren();accessNotice.hidden=true;
   setMemberLinks(false);
-  if(restrictedPage()){history.replaceState(null,'','#about');route()}
+  if(!checkingSession&&restrictedPage()){history.replaceState(null,'','#about');route()}
   if(reason){
    retryStudy.hidden=true;
    accessNotice.querySelector('span').textContent=reason;
@@ -418,6 +455,7 @@ window.RTStudy=Object.freeze({
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheckLibrary()});
 setInterval(()=>{if(!document.hidden)recheckLibrary()},120000);
 function route(){
+ if(checkingSession)return;
  window.RTUnit?.close();setMenu(false);
  if(!window.RTGallery?.active())accessNotice.hidden=true;
  clearInterval(ticking);ticking=null;
@@ -433,7 +471,13 @@ function route(){
    if(!restrictedPage())return;
    if(window.RTGallery?.active()){
     if(studySections.includes(currentSection())&&!guide.length){memberNotice(true);recheckLibrary(true)}
-   }else if(!document.querySelector('dialog[open]'))accessButton.click()
+   }else if(!document.querySelector('dialog[open]')){
+    if(window.RTGallery?.openCode)window.RTGallery.openCode();
+    else{
+     accessNotice.hidden=false;retryStudy.hidden=true;
+     accessNotice.querySelector('span').textContent='Не удалось открыть вход. Обновите страницу.'
+    }
+   }
   });
   return
  }
@@ -469,5 +513,11 @@ function route(){
 }
 window.addEventListener('hashchange',route);
 if('scrollRestoration'in history)history.scrollRestoration='manual';
-if(document.readyState==='complete')route();
-else document.addEventListener('DOMContentLoaded',route,{once:true});
+async function startRoute(){
+ // Deferred scripts finish before DOMContentLoaded. A saved session may still be restoring.
+ try{await window.RTGallery?.ready}catch{/* The sign-in dialog remains available to guests. */}
+ checkingSession=false;
+ route()
+}
+if(document.readyState==='complete')startRoute();
+else document.addEventListener('DOMContentLoaded',startRoute,{once:true});
