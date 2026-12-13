@@ -1,5 +1,5 @@
 import {deviceSessions} from './device.ts'
-import {recordQuiz} from './quiz.ts'
+import {recordQuiz,quizLibrary,flushBadges} from './quiz.ts'
 import {createUnitService} from './unit.ts'
 import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:3,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
@@ -27,7 +27,7 @@ async function discordClient(){
   for(let n=0;n<3;n++){
    const res=await fetch('https://discord.com/api/v10'+path,{method,headers:{
      'User-Agent':'DiscordBot ('+links+', 1.0)','Content-Type':'application/json','Authorization':'Bot '+token,
-     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent("RT MARSOC | community gallery")}: {})
+     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent(path.includes('/roles/')?'RT | quiz mark':'RT MARSOC | community gallery')}: {})
     },body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10500)})
    const answer=await res.json().catch(()=>null)
    if(res.ok) return answer
@@ -121,7 +121,7 @@ async function session(r:Request, requireUpload=true){
 const studyFiles=["library-v1/acre152.png","library-v1/ambush.jpg","library-v1/comms.jpg","library-v1/cqb.jpg","library-v1/debrief.jpg","library-v1/field.jpg","library-v1/map.jpg","library-v1/recovery.jpg","library-v1/start.jpg","library-v1/team.jpg","library-v1/transport.jpg"]
 async function library(r:Request){
  const user=await session(r,false)
- const [row]=await sql`select payload from private.course_library where id='rt'`
+ const [row]=await sql`select guide,illustrations from private.rt_exam_catalog where id='rt'`
  expect(row,503,'service')
  const signed=await storage.createSignedUrls(studyFiles,3600)
  expect(!signed.error && signed.data?.length===studyFiles.length,503,'service')
@@ -130,8 +130,8 @@ async function library(r:Request){
   expect(file.path&&file.signedUrl,503,'service')
   images[file.path!.split('/').pop()!.split('.')[0]]=file.signedUrl
  }
- const content=typeof row.payload==='string'?JSON.parse(row.payload):row.payload
- return out({ok:true,staff:user.staff,canUpload:user.canUpload,library:{...content,images}})
+ const exams=await quizLibrary(sql,user.uid)
+ return out({ok:true,staff:user.staff,canUpload:user.canUpload,library:{guide:row.guide,images:{...images,...row.illustrations},...exams}})
 }
 type User={uid:string,staff:boolean}
 const kind=(mime:string)=>mime.startsWith('video/')?'video':'image'
@@ -244,6 +244,7 @@ async function sync(){
    (notice_state is distinct from status or (not purged and status in ('deleted','rejected'))) order by created_at limit 12`
  let errors=0
  try{await unit.flush(api)}catch{errors++}
+ try{errors+=await flushBadges({sql,discordClient:async()=>api,unit,guild})}catch{errors++}
  for(const row of rows){try{await reconcile(row.id,api)}catch{errors++}}
  return out({ok:errors===0,checked:rows.length,errors},errors?503:200)
 }
@@ -275,7 +276,7 @@ async function serve(r:Request){
   const action=data.action
   if(action==='unit'){
    const user=await session(r,false)
-   if(data.section==='tests')return out(await recordQuiz({sql,limit,expect},user,data))
+   if(data.section==='tests')return out(await recordQuiz({sql,limit,expect,digest,discordClient,unit,guild},user,data))
    return out(await unit.handle(user,data))
   }
   expect(Number(r.headers.get('content-length'))<3000)
