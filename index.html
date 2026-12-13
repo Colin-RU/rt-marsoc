@@ -17,10 +17,10 @@
 <link rel="stylesheet" href="style.css?v=4">
 <link rel="stylesheet" href="lesson-images.css?v=4">
 <link rel="stylesheet" href="community.css?v=9">
-<link rel="stylesheet" href="library.css?v=9">
+<link rel="stylesheet" href="library.css?v=10">
 <link rel="stylesheet" href="unit.css?v=8">
 <script defer src="lesson-images.js?v=6"></script>
-<script defer src="site.js?v=9"></script>
+<script defer src="site.js?v=10"></script>
 <script defer src="gallery.js?v=4"></script>
 <script defer src="session.js?v=9"></script>
 <script defer src="community.js?v=9"></script>
@@ -91,7 +91,7 @@
     <h2>Одна команда.<br>Общая задача.</h2>
     <p>RT MARSOC объединяет игроков Arma 3, которым нравится проходить миссии вместе. Ведущий задаёт обстановку, а ваши решения меняют ход истории.</p>
     <p>Играете в Arma 3 впервые? Поможем установить сборку и настроить связь.</p>
-    <p data-guest>Нажмите <button class="join-inline" data-join>«Вступить»</button>, заполните заявку и подтвердите её в Discord. Когда RT Team одобрит заявку, бот пришлёт код для входа. Уже в команде? В том же окне выберите «Ввести код».</p>
+    <p data-guest>Нажмите <button class="join-inline" data-join>«Вступить»</button>, заполните анкету и подтвердите свой Discord ID кодом от бота. Отправьте заявку на рассмотрение RT Team. После одобрения вы получите отдельный код для входа. Уже в команде? Выберите «Ввести код».</p>
     <a class="textlink" href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">Перейти в Discord <svg><use href="#out"/></svg></a>
    </div>
   </section>
@@ -137,7 +137,7 @@
  <form id="candidate" method="dialog">
  <fieldset id="fields">
   <button type="button" class="join-code" data-enter-code>Уже в RT? <strong>Ввести код <svg aria-hidden="true"><use href="#arrow"/></svg></strong></button>
-  <p>Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a>, примите правила и разрешите личные сообщения. После отправки заявки бот попросит подтвердить её реакцией ✅ в Discord.</p>
+  <p>Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a>, примите правила и разрешите личные сообщения. Заполните анкету и запросите код для проверки Discord ID. Решение о приёме принимает <strong>RT Team</strong>.</p>
   <label>Игровой ник<input name="nick" required minlength="2" maxlength="40" placeholder="Например, Alex Reed" autocomplete="nickname"></label>
   <label>Ваш Discord ID<input name="uid" required pattern="[1-9][0-9]{16,19}" inputmode="numeric" maxlength="20" placeholder="17–20 цифр" autocomplete="off"></label>
   <details><summary>Где найти Discord ID?</summary><p>В Discord откройте «Настройки пользователя» → «Расширенные» и включите режим разработчика. В меню своего профиля выберите «Копировать ID пользователя».</p></details>
@@ -146,20 +146,25 @@
   <label>Почему хотите к нам?<textarea name="about" required minlength="10" maxlength="420" rows="3" placeholder="Какие задачи вам интересны? Чего ждёте от команды?"></textarea></label>
   <input class="blank" name="website" tabindex="-1" aria-hidden="true" autocomplete="off">
   <label class="agree"><input type="checkbox" name="consent" required><span>Соглашаюсь передать анкету администрации RT и получать сообщения от бота о заявке и входе на сайт в Discord.</span></label>
-  <details><summary>Кто увидит заявку?</summary><p>В общем канале появится только уведомление. Ответы доступны RT Team и старшим администраторам через личные сообщения. На сервере проекта в Supabase анкету храним до решения и ещё 30 дней. Не указывайте настоящее имя, пароли и контакты. По поводу удаления данных обратитесь в RT Team.</p></details>
+  <details><summary>Кто увидит заявку?</summary><p>В канале «запрос-роли» появится уведомление. Открыть анкету могут только RT Team и старшие администраторы. На сервере проекта в Supabase анкету храним до решения и ещё 30 дней. Не указывайте настоящее имя, пароли и контакты. По поводу удаления данных обратитесь в RT Team.</p></details>
+ </fieldset>
+ <fieldset id="confirm" hidden disabled>
+  <p>Бот отправил вам в личные сообщения Discord шестизначный код. Введите его здесь в течение <strong>10 минут</strong>.</p>
+  <p class="join-note">Код подтверждает только ваш Discord ID. После отправки анкеты бот уведомит RT Team в канале «запрос-роли». Роли выдаются только после решения администрации.</p>
+  <label>Код проверки Discord ID<input name="code" pattern="[0-9]{6}" maxlength="6" placeholder="000000" inputmode="numeric" autocomplete="one-time-code" required></label>
+  <button type="button" class="backToForm">Вернуться к анкете или запросить новый код</button>
  </fieldset>
  <p id="feedback" role="alert"></p>
- <button type="submit" class="btn red"><span>Отправить заявку</span><svg><use href="#arrow"/></svg></button>
+ <button type="submit" class="btn red"><span>Получить код в Discord</span><svg><use href="#arrow"/></svg></button>
  <button type="button" id="memberCode" class="btn red" data-enter-code hidden>Ввести код <svg aria-hidden="true"><use href="#arrow"/></svg></button>
  </form>
  <div id="done" hidden>
-  <p>Заявка № <strong id="receipt"></strong> ждёт подтверждения.</p>
+  <p role="status">Заявка № <strong id="receipt"></strong> <span id="delivery"></span></p>
   <ol class="join-steps">
-   <li><strong>Откройте личные сообщения Discord</strong>Поставьте реакцию ✅ под сообщением бота RT в течение <b>15 минут</b>.</li>
-   <li><strong>Дождитесь решения RT Team</strong>Команда рассмотрит подтверждённую заявку. После одобрения бот заменит роль «Новичок RT» на «Игрок RT» и «USMC».</li>
-   <li><strong>Активируйте доступ</strong>В личном сообщении с одобрением вы получите одноразовый код для активации и входа на сайт. Введите его здесь в течение <b>24 часов</b>.</li>
+   <li><strong>Дождитесь решения RT Team</strong>Бот сообщит результат в личных сообщениях Discord. После одобрения он заменит роль «Новичок RT» на «Игрок RT» и «USMC».</li>
+   <li><strong>Войдите на сайт после одобрения</strong>В сообщении о приёме будет новый одноразовый код для входа. Перейдите по ссылке из сообщения и введите его в течение <b>24 часов</b>.</li>
   </ol>
-  <button type="button" class="btn red" data-enter-code>Ввести код <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+  <button type="button" class="btn red" data-enter-code>Ввести код для входа <svg aria-hidden="true"><use href="#arrow"/></svg></button>
   <button type="button" class="join-later" data-close>Вернуться позже</button>
  </div>
 </dialog>

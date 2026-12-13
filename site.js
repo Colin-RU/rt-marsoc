@@ -98,13 +98,28 @@ document.addEventListener('keydown',e=>{
 });
 const form=$('#candidate'), feedback=$('#feedback'), send=form.querySelector('button[type="submit"]');
 const memberCode=$('#memberCode'), joinTitle=$('#joinTitle');
-let applicantId='',busy=false,unseenReceipt=false;
-function showReceipt(ref=''){
+const fields=$('#fields'), discordCheck=$('#confirm');
+let applicantId='',busy=false,unseenReceipt=false,application=null;
+function syncJoinFields(){
+ fields.hidden=!!application;
+ fields.disabled=busy||!!application;
+ discordCheck.hidden=!application;
+ discordCheck.disabled=busy||!application;
+ send.disabled=busy;
+ send.querySelector('span').textContent=application?'Отправить заявку':'Получить код в Discord'
+}
+function showReceipt(ref='',notified=true){
+ application=null;
+ form.elements.code.value='';
+ syncJoinFields();
  form.hidden=!!ref;
  unseenReceipt=!!ref&&!join.open;
  $('#done').hidden=!ref;
  $('#receipt').textContent=ref;
- joinTitle.textContent=ref?'Подтвердите заявку в Discord':'Заявка на вступление';
+ $('#delivery').textContent=!ref?'':notified
+  ?'передана на рассмотрение RT Team. Бот опубликовал уведомление в канале «запрос-роли».'
+  :'сохранена. Уведомление для RT Team в очереди. Сохраните номер заявки. Повторно отправлять анкету не нужно.';
+ joinTitle.textContent=!ref?'Заявка на вступление':notified?'Заявка отправлена':'Заявка в очереди';
  join.scrollTop=0;
  if(join.open)joinTitle.focus({preventScroll:true})
 }
@@ -121,8 +136,14 @@ $$('[data-join]').forEach(b=>b.onclick=()=>{
  }
  join.showModal();
  unseenReceipt=false;
- join.scrollTop=0
+ join.scrollTop=0;
+ if(application&&!busy)form.elements.code.focus({preventScroll:true})
 });
+$('.backToForm').onclick=()=>{
+ if(busy)return;
+ setJoinError();
+ showReceipt()
+};
 form.elements.uid.addEventListener('input',()=>setJoinError());
 $$('[data-enter-code]').forEach(b=>b.onclick=()=>{
  if(busy)return;
@@ -141,45 +162,59 @@ const messages={
  membership:'Проверьте свой Discord ID. Вступите в Discord RT и примите правила сервера перед отправкой заявки.',
  dm:'Разрешите личные сообщения от участников сервера RT и повторите отправку через 65 секунд.',
  member:'У вас уже есть доступ. Введите код из Discord или запросите новый. Повторно заполнять анкету не нужно.',
- existing:'Проверьте личные сообщения Discord. Подтвердите заявку реакцией ✅ в течение 15 минут. Если уже подтвердили, дождитесь решения RT Team.',
- rate:'Слишком много попыток. Между заявками нужно подождать 65 секунд. Если лимит исчерпан, попробуйте позже.',
+ existing:'Вы уже отправили анкету. Проверьте личные сообщения Discord. Новую заявку можно подать после рассмотрения предыдущей и не раньше чем через 12 часов после отправки.',
+ code:'Проверьте шесть цифр из последнего сообщения о проверке Discord ID. Код действует 10 минут, доступно пять попыток. Вернитесь к анкете, чтобы получить новый код.',
+ rate:'Слишком много попыток. Между запросами кода нужно подождать 65 секунд. Если лимит исчерпан, попробуйте позже.',
  discord:'Не удалось связаться с Discord. Проверьте личные сообщения и повторите позже.',
  origin:'Откройте форму на сайте RT MARSOC и повторите попытку.',
  service:'Сервис временно недоступен. Ответы остались в форме. Попробуйте ещё раз или обратитесь в Discord к RT Team.'
 };
 form.onsubmit=async e=>{
  e.preventDefault(); if(busy||form.hidden||send.hidden)return;
- const data=Object.fromEntries(new FormData(form));
- if(data.website||data.consent!=='on'||!data.experience||!/^[1-9][0-9]{16,19}$/.test(data.uid)){
-  setJoinError(messages.invalid);return
- }
- for(const k of ['nick','schedule','about']){
-  data[k]=data[k].trim();
-  if(data[k].length<(k==='about'?10:2)||/(https?:|discord\.gg|www\.|@everyone|@here)/i.test(data[k])){
-   setJoinError(messages.invalid); return
+ const data=Object.fromEntries(new FormData(form)),checking=!application;
+ if(checking){
+  if(data.website||data.consent!=='on'||!data.experience||!/^[1-9][0-9]{16,19}$/.test(data.uid)||BigInt(data.uid)>=18446744073709551616n){
+   setJoinError(messages.invalid);return
   }
+  for(const k of ['nick','schedule','about']){
+   data[k]=data[k].trim();
+   if(data[k].length<(k==='about'?10:2)||/(https?:|discord\.gg|www\.|@everyone|@here)/i.test(data[k])){
+    setJoinError(messages.invalid); return
+   }
+  }
+ }else if(!/^[0-9]{6}$/.test(data.code)){
+  setJoinError(messages.code);return
  }
- const body={action:'apply',uid:data.uid,nick:data.nick,experience:data.experience,schedule:data.schedule,about:data.about,consent:true,website:''};
- busy=true;send.disabled=true;$('#fields').disabled=true;setJoinError();
- send.querySelector('span').textContent='Отправляем…';
+ // Bind the form to the Discord ID that requested this challenge. No answers leave the browser until submission.
+ const body=checking?{action:'code',uid:data.uid,website:''}:{...application,action:'submit',code:data.code};
+ busy=true;syncJoinFields();setJoinError();
+ send.querySelector('span').textContent=checking?'Запрашиваем код…':'Отправляем…';
  try{
   const res=await fetch('https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/recruit',{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',credentials:'omit',body:JSON.stringify(body),signal:AbortSignal.timeout(30000)});
   const payload=await res.json();
   if(window.RTGallery?.active())return;
-  if(!res.ok||!payload.ok||!payload.ref)throw Error(payload.error||'service');
-  applicantId=data.uid;
-  form.reset();
-  showReceipt(payload.ref)
+  if(!res.ok||!payload.ok)throw Error(payload.error||'service');
+  if(checking&&payload.session){
+   application={...data,consent:true,session:payload.session};
+   joinTitle.textContent='Подтвердите Discord ID';
+   join.scrollTop=0
+  }else if(!checking&&payload.ref){
+   applicantId=body.uid;
+   form.reset();
+   showReceipt(payload.ref,payload.notified!==false)
+  }else throw Error('service')
  }catch(err){
   if(window.RTGallery?.active())return;
+  if(err.message==='code')form.elements.code.value='';
+  if(application&&['member','existing','invalid','membership'].includes(err.message))showReceipt();
   setJoinError(Object.hasOwn(messages,err.message)?messages[err.message]:messages.service,err.message==='member');
   if(join.open){
    if(!memberCode.hidden)memberCode.focus();
    feedback.scrollIntoView({block:'nearest'})
   }
  }finally{
-  busy=false;send.disabled=false;$('#fields').disabled=false;
-  send.querySelector('span').textContent='Отправить заявку'
+  busy=false;syncJoinFields();
+  if(application&&join.open)form.elements.code.focus({preventScroll:true})
  }
 };
 const reading=$('#reading');
