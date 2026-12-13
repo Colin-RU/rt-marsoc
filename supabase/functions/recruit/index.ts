@@ -2,6 +2,7 @@ import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:2,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(b=>b.toString(16).padStart(2,'0')).join('')
 import {processQueue} from "./review.ts"
+import {sendConfirmation, processConfirmations} from "./confirm.ts"
 const guild='1247656799423824016'
 const origin='https://colin-ru.github.io'
 const links='https://colin-ru.github.io/rt-marsoc/'
@@ -53,30 +54,43 @@ async function member(discord:any,id:string){
   if(e.status===404||e.status===400)throw new Failure(400,'membership')
   throw new Failure(503,'discord')
  })
- expect(m?.user?.id===id&&!m.user.bot&&!m.pending,400,'membership')
+ expect(m?.user?.id===id&&!m.user.bot&&!m.user.system&&!m.pending,400,'membership')
  expect(!m.roles.some((r:string)=>['1247656799436537895','1247656799436537892','1302072054706606214','1247656799436537893'].includes(r)),409,'member')
  // A legacy player role alone is not proof of approval for this Discord membership.
  expect(typeof m.joined_at==='string'&&Number.isFinite(Date.parse(m.joined_at)),503,'discord')
  const approved=await sql`select 1 from private.rt_admissions
    where uid=${id} and approved_at>=${m.joined_at}::timestamptz limit 1`
  expect(!approved.length,409,'member')
+ return m.joined_at as string
 }
 const uidPattern=/^[1-9][0-9]{16,19}$/
 const proofPattern=/^[a-f0-9-]{36}$/
+function applicationFields(data:any){
+ expect(data.consent===true)
+ const nick=clean(data.nick,2,40),experience=clean(data.experience,1,64),about=clean(data.about,10,420),schedule=clean(data.schedule,2,96)
+ expect(!/(https?:|discord\.gg|www\.|@everyone|@here)/i.test([nick,experience,about,schedule].join(' ')))
+ return {nick,experience,about,schedule}
+}
 async function verifySession(data:any,r:Request){
  const pepper=await vault('recruit-pepper')
  const ip=(r.headers.get('cf-connecting-ip')||r.headers.get('x-forwarded-for')?.split(',')[0]||'missing').trim()
  const source=await digest(pepper+'|ip|'+ip)
  const uid=String(data.uid||'')
  expect(typeof data.uid==='string' && uidPattern.test(uid)&&BigInt(uid)<18446744073709551616n&&!data.website)
- if(data.action==='code'){
+ if(data.action==='code'||data.action==='apply'){
+  const details=data.action==='apply'?applicationFields(data):null
   await limit('source:'+source,9,1800)
   await limit('all',180,3600)
   await limit('cooldown:'+uid,1,65)
   const discord=await discordClient()
   // Report existing access without returning role names or application history.
-  await member(discord,uid)
+  const joined=await member(discord,uid)
   await limit('day:'+uid,5,86400)
+  if(details){
+   const result=await sendConfirmation(sql,discord,uid,details,joined)
+   if('error' in result)throw new Failure(result.error==='existing'?409:400,result.error)
+   return out(result)
+  }
   const code=(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).toString().padStart(6,'0')
   const sid=crypto.randomUUID()
   const hash=await digest(pepper+'|'+uid+'|'+sid+'|'+code)
@@ -92,8 +106,7 @@ async function verifySession(data:any,r:Request){
   return out({ok:true,session:sid})
  }
  expect(data.action==='submit'&&typeof data.session==='string'&&proofPattern.test(data.session)&&typeof data.code==='string'&&/^\d{6}$/.test(data.code)&&data.consent===true)
- const sid=data.session,nick=clean(data.nick,2,40),experience=clean(data.experience,1,64),about=clean(data.about,10,420),schedule=clean(data.schedule,2,96)
- expect(!/(https?:|discord\.gg|www\.|@everyone|@here)/i.test([nick,experience,about,schedule].join(' ')))
+ const sid=data.session,{nick,experience,about,schedule}=applicationFields(data)
  await limit('verify:'+source,40,1200)
  const hash=await digest(pepper+'|'+uid+'|'+sid+'|'+data.code)
  const [challenge]=await sql`update private.challenges set attempts=attempts+1 where uid=${uid} and id::text=${sid} and expires>now() and attempts<5 returning digest=${hash} ok`
@@ -125,12 +138,19 @@ Deno.serve(async r=>{
    const auth=r.headers.get('x-rt-cron')
    expect(auth && auth.length===96 && await digest(auth)===await digest(await vault('recruit-cron')),403,'forbidden')
    const discord=await discordClient()
+   // A slow DM or transient Discord failure must not starve existing reviews.
+   const checks=processConfirmations(sql,discord,member).catch(()=>console.warn('confirmation retry pending'))
+   const runtime=(globalThis as any).EdgeRuntime
+   if(runtime)runtime.waitUntil(checks)
+   let timer:ReturnType<typeof setTimeout>|undefined
+   try{await Promise.race([checks,new Promise<void>(resolve=>{timer=setTimeout(resolve,4000)})])}
+   finally{clearTimeout(timer)}
    return out({ok:true,work:await processQueue(sql,discord)})
   }
   expect(r.headers.get('origin')===origin,403,'origin')
   expect(r.headers.get('content-type')?.split(';')[0]==='application/json' && Number(r.headers.get('content-length')||99999)<6500,400)
   const data=await r.json().catch(()=>null)
-  expect(data && (data.action==='code'||data.action==='submit'))
+  expect(data && (data.action==='apply'||data.action==='code'||data.action==='submit'))
   return await verifySession(data,r)
  }catch(e){
   if(e instanceof Failure) return out({error:e.code},e.status)

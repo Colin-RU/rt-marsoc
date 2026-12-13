@@ -1,3 +1,4 @@
+import {deviceSessions} from './device.ts'
 import {createUnitService} from './unit.ts'
 import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:3,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
@@ -63,52 +64,56 @@ async function membership(api:any,uid:string) {
  expect(m?.user?.id===uid&&!m.user.bot&&!m.pending&&Array.isArray(m.roles),403,'membership')
  return {...await unit.access(m),canUpload:true}
 }
+const devices=deviceSessions({sql,expect,digest,limit,discordClient,membership})
 async function login(r:Request,data:any){
- const uid=data.uid
- expect(typeof uid==='string'&&/^[1-9]\d{16,19}$/.test(uid)&&BigInt(uid)<18446744073709551616n)
  const pepper=await vault('recruit-pepper')
  const ip=r.headers.get('cf-connecting-ip')||r.headers.get('x-forwarded-for')?.split(',')[0]||'missing'
  const source=await digest(pepper+'|pic-ip|'+ip)
- const api=await discordClient()
+ const hasId=typeof data.uid==='string'&&/^[1-9]\d{16,19}$/.test(data.uid)&&BigInt(data.uid)<18446744073709551616n
  if(data.action==='code'){
+  expect(hasId)
+  const uid=data.uid
   await limit('gallery-ip:'+source,12,1800)
   await limit('gallery-global',160,3600)
   await limit('gallery-delay:'+uid,1,65)
-  await membership(api,uid)
+  const api=await discordClient()
+  await devices.authorize(uid,api)
   await limit('gallery-day:'+uid,5,86400)
-  const code=(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).toString().padStart(6,'0')
-  const sid=crypto.randomUUID()
-  const hash=await digest(pepper+'|media|'+uid+'|'+sid+'|'+code)
-  await sql`insert into private.gallery_codes(uid,sid,digest,expires) values(${uid},${sid},${hash},now()+interval '10 minutes')
-   on conflict(uid) do update set sid=excluded.sid,digest=excluded.digest,expires=excluded.expires,attempts=0`
-  try{
-   const dm=await api('/users/@me/channels','POST',{recipient_id:uid})
-   expect(dm?.type===1&&dm.recipients?.length===1&&dm.recipients[0].id===uid&&/^\d{17,20}$/.test(dm.id))
-   await api('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC · Вход на сайт RT',description:'Ваш код — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не запрашивали вход на сайт, проигнорируйте сообщение.',color:12523556}]})
-  }catch(e:any){
-   await sql`delete from private.gallery_codes where sid=${sid}`
+  const dm=await api('/users/@me/channels','POST',{recipient_id:uid}).catch((e:any)=>{
    throw new Failure(400,e.status===403?'dm':'discord')
-  }
-  return out({ok:true,session:sid})
+  })
+  expect(dm?.type===1&&dm.recipients?.length===1&&dm.recipients[0].id===uid&&/^\d{17,20}$/.test(dm.id))
+  const [code]=await sql`select * from private.rt_login_code(${uid})`
+  expect(code?.ref&&/^\d{6}$/.test(code.pin),503,'service')
+  const expiry=Math.floor(new Date(code.valid_to).getTime()/1000)
+  const description='**Ваш одноразовый код**\n# '+code.pin+'\n[Открыть сайт RT и ввести код]('+links+'#activate/'+code.ref+')'+
+    '\n\nКод действует 24 часа с момента выдачи, до <t:'+expiry+':f>. Повторная отправка не продлевает срок. '+
+    'Никому не сообщайте код. Если вы его не запрашивали, проигнорируйте сообщение.'
+  try{
+   await api('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT Marine Raiders · Доступ к сайту',description,color:12523556}]})
+  }catch(e:any){throw new Failure(400,e.status===403?'dm':'discord')}
+  return out({ok:true,session:code.ref})
  }
- expect(data.action==='verify'&&typeof data.session==='string'&&uuid.test(data.session)&&typeof data.code==='string'&&/^\d{6}$/.test(data.code))
+ expect(data.action==='verify'&&typeof data.code==='string'&&/^\d{6}$/.test(data.code))
  await limit('gallery-verify:'+source,40,1200)
- const hash=await digest(pepper+'|media|'+uid+'|'+data.session+'|'+data.code)
- const [verified]=await sql`update private.gallery_codes set attempts=attempts+1 where uid=${uid} and sid=${data.session} and expires>now() and attempts<5 returning digest=${hash} as ok`
+ const hasRef=typeof data.session==='string'&&uuid.test(data.session)
+ expect((hasRef||hasId)&&(!data.uid||hasId)&&(!data.session||hasRef))
+ const [challenge]=hasRef?await sql`select uid,sid from private.gallery_codes where sid=${data.session}`:
+   await sql`select uid,sid from private.gallery_codes where uid=${data.uid}`
+ expect(challenge&&(!hasId||challenge.uid===data.uid),400,'code')
+ const {uid,sid}=challenge
+ const hash=await digest(pepper+'|media|'+uid+'|'+sid+'|'+data.code)
+ const [verified]=await sql`update private.gallery_codes set attempts=attempts+1 where uid=${uid} and sid=${sid} and expires>now() and attempts<5 returning digest=${hash} as ok`
  expect(verified?.ok,400,'code')
- const {staff,canUpload}=await membership(api,uid)
- const token=crypto.randomUUID()+crypto.randomUUID(),key=await digest(token)
- const used=await sql`with challenge as (delete from private.gallery_codes where uid=${uid} and sid=${data.session} and digest=${hash} and expires>now() returning uid)
- insert into private.gallery_sessions(uid,digest,expires) select uid,${key},now()+interval '60 minutes' from challenge returning uid`
- expect(used.length===1,400,'code')
- return out({ok:true,token,staff,canUpload})
+ const user=await devices.authorize(uid)
+ return out(await devices.activate(user,sid,hash,data.device))
 }
 async function session(r:Request, requireUpload=true){
  const token=r.headers.get('x-rt-session')
  if(!token||!/^[-a-f0-9]{72}$/.test(token))throw new Failure(401,'expired')
  const [sess]=await sql`select uid from private.gallery_sessions where digest=${await digest(token)} and expires>now()`
  expect(sess,401,'expired')
- const user=await membership(await discordClient(),sess.uid)
+ const user=await devices.authorize(sess.uid)
  if(requireUpload) expect(user.canUpload,403,'forbidden')
  return user
 }
@@ -274,12 +279,13 @@ async function serve(r:Request){
    expect(Number.isInteger(offset)&&offset>=0&&offset<=100000)
    return await list(action,undefined,offset)
   }
+  if(action==='begin'||action==='resume')return out(await devices.handle(data))
   if(action==='code'||action==='verify')return await login(r,data)
   if(action==='library')return await library(r)
   if(action==='logout'){
    const token=r.headers.get('x-rt-session')
    expect(token&&/^[-a-f0-9]{72}$/.test(token),401,'expired')
-   await sql`delete from private.gallery_sessions where digest=${await digest(token!)}`
+   await devices.logout(token!)
    return out({ok:true})
   }
   const user=await session(r)

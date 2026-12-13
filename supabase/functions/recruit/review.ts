@@ -263,15 +263,24 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
         if (!card.closed) await archive(card,accepted?"RT MARSOC · Заявка одобрена, роли выданы":"RT MARSOC · Заявка отклонена")
       }
       if (!state.applicantNotified) {
-        const result=payload({
-          title:accepted?"Добро пожаловать в RT MARSOC!":"RT MARSOC · Заявка рассмотрена",
-          color:accepted?0x17765b:0x64748b,
-          description:accepted
-            ?"Команда RT одобрила заявку. Вам выданы «Игрок RT» и «USMC». Откройте [канал подготовки к игре](https://discord.com/channels/1247656799423824016/1284349245113241610)."
-            :"К сожалению, вашу заявку отклонили. Роли не изменились. Если остались вопросы, обратитесь к RT Team."
-        })
         try {
           const channel=await dm(discord,f.uid)
+          let description="К сожалению, вашу заявку отклонили. Роли не изменились. Если остались вопросы, обратитесь к RT Team."
+          if(accepted){
+            const [code]=await sql`select * from private.rt_login_code(${f.uid})`
+            if(!code?.ref||!/^\d{6}$/.test(code.pin))throw Error("Code issuance failed")
+            const expiry=Math.floor(new Date(code.valid_to).getTime()/1000)
+            description="**RT Team одобрила вашу заявку.** Вы получили роли «Игрок RT» и USMC.\n\n"+
+              "**Код для регистрации и входа**\n# "+code.pin+"\n"+
+              "[Открыть сайт RT и ввести код](https://colin-ru.github.io/rt-marsoc/#activate/"+code.ref+")\n\n"+
+              "Код одноразовый и действует 24 часа, до <t:"+expiry+":f>. Никому его не передавайте. "+
+              "На своём устройстве оставьте отметку «Запомнить меня», чтобы не вводить код при каждом посещении.\n\n"+
+              "[Подготовка к игре](https://discord.com/channels/1247656799423824016/1284349245113241610)"
+          }
+          const result=payload({
+            title:accepted?"Добро пожаловать в RT Marine Raiders!":"RT MARSOC · Заявка рассмотрена",
+            color:accepted?0x17765b:0x64748b,description
+          })
           await post(discord,channel,result,"result-"+f.id)
         } catch(e) { if (!denied(e)) throw e; report.errors++ }
         state.applicantNotified=true
