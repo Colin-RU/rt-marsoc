@@ -5,7 +5,7 @@ type Card = { channel: string; id: string; ready?: boolean; closed?: boolean; co
 type Review = {
   cards?: Record<string, Card>
   alerted?: boolean
-  alertReplaced?: boolean
+  replacementFor?: string
   scanAfter?: string
   closed?: boolean
   publicClosed?: boolean
@@ -22,11 +22,12 @@ const denied = (e: any) => e?.status === 403 || missing(e)
 const messages = (channel: string) => "/channels/" + channel + "/messages"
 const memberPath = (uid: string) => "/guilds/" + GUILD + "/members/" + uid
 const payload = (embed: any) => ({ embeds: [embed], allowed_mentions: { parse: [] } })
-const neutral = (done: boolean) => payload({
+const ref = (id: string) => id.slice(0,8).toUpperCase()
+const neutral = (done: boolean, id: string) => payload({
   color: done ? 0x64748b : 0xb32034,
-  title: done ? "RT MARSOC · Заявка рассмотрена" : "RT MARSOC · Новая заявка с сайта",
+  title: (done ? "RT MARSOC · Заявка рассмотрена" : "RT MARSOC · Новая заявка с сайта") + " № " + ref(id),
   description: done ? "Рассмотрение завершено." :
-    "Сотрудники RT Team и старше могут открыть анкету в личных сообщениях. Нажмите 🔎. Бот проверяет реакции каждые 10 секунд. Разрешите личные сообщения от участников сервера.",
+    "**RT Team** и старшие администраторы, нажмите 🔎, чтобы получить анкету в личных сообщениях бота.\n\nРешение принимает администратор в своей личной карточке. Реакции в этом канале не выдают роли.",
 })
 function field(value: unknown) {
   // A candidate cannot inject mentions, markdown, links or additional control text.
@@ -37,7 +38,7 @@ function field(value: unknown) {
 }
 function application(f: any, conflict = false) {
   return payload({
-    title: "RT MARSOC · Заявка на вступление",
+    title: "RT MARSOC · Заявка на вступление № " + ref(f.id),
     color: 0xb32034,
     description: conflict ? "Выбраны обе реакции. Чтобы принять решение, оставьте только одну." :
       "✅ Принять и выдать «Игрок RT» и «USMC», сняв «Новичок RT».\n❌ Отклонить без изменения ролей.",
@@ -72,7 +73,7 @@ async function member(api: Discord, id: string) {
   if (!valid(id)) return null
   try {
     const m=await api(memberPath(id))
-    if (m?.user?.id===id && !m.user.bot && !m.user.system && Array.isArray(m.roles)) return m
+    if (m?.user?.id===id && !m.user.bot && !m.user.system && !m.pending && Array.isArray(m.roles)) return m
     return null
   } catch(e) { if (missing(e)) return null; throw e }
 }
@@ -96,10 +97,10 @@ async function grant(api: Discord, uid: string) {
   if (!now || now.roles.includes(NOVICE) || ![PLAYER,USMC].every(id=>now.roles.includes(id))) throw Error("Incomplete handover")
 }
 
-export async function processQueue(sql: any, discord: Discord): Promise<any> {
+export async function processQueue(sql: any, discord: Discord, onlyId?: string): Promise<any> {
   const deadline=Date.now()+35000
-  const report={checked:0, alerts:0, opened:0, approved:0, rejected:0, errors:0}
-  const jobs=await sql`
+  const report={notified:false, checked:0, alerts:0, opened:0, approved:0, rejected:0, errors:0}
+  const jobs=onlyId ? [{id:onlyId}] : await sql`
     select id from private.forms
     where (review_lock_until is null or review_lock_until < now())
       and (status in ('pending','approving') or
@@ -125,14 +126,14 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
         where id=${f.id} and review_token=${f.review_token} returning id`
       if (!ok) throw Error("Lease expired")
     }
-    const authorized=async (id:string)=> id!==f.uid && staff(await member(discord,id))
+    const authorized=async (id:string)=> valid(id) && id!==f.uid && staff(await member(discord,id))
     const decide = async (id:string, yes:boolean) => {
-      if (!(await authorized(id))) return false
+      if (!valid(f.message_id) || !state.alerted || !cards[id]?.ready || cards[id].closed || !(await authorized(id))) return false
       const status = yes ? "approving" : "rejected"
       const [won]=await sql`
         update private.forms set status=${status}, reviewer=${id}, decided_at=now(),
         review_state=jsonb_set(review_state,'{closed}','false'::jsonb)
-        where id=${f.id} and status='pending' and review_token=${f.review_token} returning id`
+        where id=${f.id} and status='pending' and message_id is not null and review_token=${f.review_token} returning id`
       if (!won) throw Error("Decision conflict")
       state.closed=false
       f.status=status
@@ -209,7 +210,7 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
     }
     const notify=async ()=>{
       if (!valid(f.message_id)) {
-        f.message_id=await post(discord,CHANNEL,neutral(false),"announce-"+f.id+(state.alertReplaced?"-again":""))
+        f.message_id=await post(discord,CHANNEL,neutral(false,f.id),"announce-"+f.id+"-"+(state.replacementFor || "initial"))
         report.alerts++
         await save()
       }
@@ -219,11 +220,15 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
         state.alerted=true
         await save()
       }
+      // A submit request only delivers the channel notice. It cannot review or grant.
+      if (onlyId) {report.notified=true;return}
       let after=valid(state.scanAfter)?state.scanAfter:""
       const previousCursor=after
       // Fresh member checks are repeated before any private data leaves the worker.
       outer:for(let page=0;page<10 && Date.now()<deadline;page++){
         const people=await discord(reactionPath(path,READ)+"?limit=100"+(after?"&after="+after:""))
+        if (!Array.isArray(people)) throw Error("Notification not verified")
+        if (f.status==="approving") return
         for(const p of people){
           if (Date.now()>=deadline) break outer
           if (valid(p.id)) after=p.id
@@ -232,7 +237,7 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
             if (!(await authorized(p.id))) continue
             const channel=await dm(discord,p.id)
             if (!(await authorized(p.id))) continue
-            const id=await post(discord,channel,application(f),"review-"+f.id+"-"+p.id)
+            const id=await post(discord,channel,application(f),"review-"+f.id+"-"+f.message_id+"-"+p.id)
             const card:Card=cards[p.id]={channel,id}
             await save()
             report.opened++
@@ -253,7 +258,7 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
       if (!state.publicClosed) {
         if (valid(f.message_id)) {
           try {
-            await discord(messages(CHANNEL)+"/"+f.message_id,"PATCH",neutral(true))
+            await discord(messages(CHANNEL)+"/"+f.message_id,"PATCH",neutral(true,f.id))
           } catch(e) { if (!denied(e)) throw e }
         }
         state.publicClosed=true
@@ -290,30 +295,44 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
     }
     try {
       if (!valid(f.uid)) throw Error("Invalid candidate")
-      if (f.status==="pending") {
-        await reviewExisting()
-        if (f.status==="pending" && Date.now()<deadline) {
-          try {
-            await notify()
-          } catch(e) {
-            if (!missing(e) || !valid(f.message_id) || state.alertReplaced) throw e
-            // One replacement at most, with no change to any outstanding DM votes.
-            state.alertReplaced=true
-            state.alerted=false
-            state.scanAfter=""
-            f.message_id=null
-            await save()
-            await notify()
-          }
-        }
+      const clearDecision=async ()=>{
+        await sql`update private.forms set status='pending',reviewer=null,decided_at=null
+           where id=${f.id} and review_token=${f.review_token} and status='approving'`
+        f.status="pending"
+        f.reviewer=null
       }
+      if (f.status==="pending" || f.status==="approving") {
+        if (onlyId && f.status!=="pending") continue
+        try {
+          // A live channel notice is required even if a private vote is already queued.
+          await notify()
+        } catch(e) {
+          if (!missing(e) || !valid(f.message_id)) throw e
+          if (f.status==="approving") await clearDecision()
+          for (const [id,card] of Object.entries(cards)) {
+            if (!card.closed) await archive(card,"RT MARSOC · Откройте анкету заново в канале запрос-роли")
+            delete cards[id]
+          }
+          state.replacementFor=f.message_id
+          state.alerted=false
+          state.scanAfter=""
+          f.message_id=null
+          await save()
+          await notify()
+          continue
+        }
+        if (onlyId) continue
+        if (f.status==="pending" && Date.now()<deadline) await reviewExisting()
+      }
+      if (onlyId) continue
       if (f.status==="approving") {
-        const stillAllowed=valid(f.reviewer) && await authorized(f.reviewer)
+        const card=cards[f.reviewer]
+        const stillAllowed=valid(f.message_id) && state.alerted && card?.ready && !card.closed &&
+          valid(card.id) && valid(card.channel) && await authorized(f.reviewer)
         const candidatePresent=stillAllowed && await member(discord,f.uid)
         if (!stillAllowed || !candidatePresent) {
-          await sql`update private.forms set status='pending',reviewer=null,decided_at=null
-           where id=${f.id} and review_token=${f.review_token} and status='approving'`
-          if (stillAllowed && cards[f.reviewer]) await candidateGone(cards[f.reviewer])
+          await clearDecision()
+          if (stillAllowed && card) await candidateGone(card)
           continue
         }
         await grant(discord,f.uid)
@@ -326,7 +345,10 @@ export async function processQueue(sql: any, discord: Discord): Promise<any> {
         report.approved++
       }
       if (f.status==="approved" || f.status==="rejected") await finish()
-    } catch { report.errors++ }
+    } catch(e:any) {
+      console.warn("RT review deferred",ref(f.id),e?.status??"internal",e?.code??"retry")
+      report.errors++
+    }
     finally {
       await sql`update private.forms set review_token=null,review_lock_until=null
         where id=${f.id} and review_token=${f.review_token}`

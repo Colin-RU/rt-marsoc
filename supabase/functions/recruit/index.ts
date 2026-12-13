@@ -2,7 +2,6 @@ import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:2,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(b=>b.toString(16).padStart(2,'0')).join('')
 import {processQueue} from "./review.ts"
-import {sendConfirmation, processConfirmations} from "./confirm.ts"
 const guild='1247656799423824016'
 const origin='https://colin-ru.github.io'
 const links='https://colin-ru.github.io/rt-marsoc/'
@@ -77,20 +76,16 @@ async function verifySession(data:any,r:Request){
  const source=await digest(pepper+'|ip|'+ip)
  const uid=String(data.uid||'')
  expect(typeof data.uid==='string' && uidPattern.test(uid)&&BigInt(uid)<18446744073709551616n&&!data.website)
- if(data.action==='code'||data.action==='apply'){
-  const details=data.action==='apply'?applicationFields(data):null
+ if(data.action==='code'){
   await limit('source:'+source,9,1800)
   await limit('all',180,3600)
   await limit('cooldown:'+uid,1,65)
   const discord=await discordClient()
   // Report existing access without returning role names or application history.
-  const joined=await member(discord,uid)
+  await member(discord,uid)
   await limit('day:'+uid,5,86400)
-  if(details){
-   const result=await sendConfirmation(sql,discord,uid,details,joined)
-   if('error' in result)throw new Failure(result.error==='existing'?409:400,result.error)
-   return out(result)
-  }
+  const existing=await sql`select 1 from private.forms where uid=${uid} and (status in ('pending','approving') or submitted_at>now()-interval '12 hours')`
+  expect(!existing.length,409,'existing')
   const code=(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).toString().padStart(6,'0')
   const sid=crypto.randomUUID()
   const hash=await digest(pepper+'|'+uid+'|'+sid+'|'+code)
@@ -98,7 +93,8 @@ async function verifySession(data:any,r:Request){
     on conflict(uid) do update set id=excluded.id,digest=excluded.digest,created_at=now(),expires=excluded.expires,attempts=0`
   try{
    const dm=await discord('/users/@me/channels','POST',{recipient_id:uid})
-   await discord('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC  /  Подтверждение заявки',description:'Код для сайта RT MARSOC — **'+code+'**\n\nВведите его на '+links+' в течение 10 минут. Никому не пересылайте код. Если вы не подавали заявку, игнорируйте это сообщение.',color:12523556}]})
+   expect(dm?.type===1&&dm.recipients?.length===1&&dm.recipients[0].id===uid&&uidPattern.test(dm.id),400,'discord')
+   await discord('/channels/'+dm.id+'/messages','POST',{allowed_mentions:{parse:[]},embeds:[{title:'RT MARSOC · Проверка Discord ID',description:'**Код для отправки анкеты**\n# '+code+'\nВернитесь на [сайт RT]('+links+'), введите код в течение **10 минут** и нажмите **«Отправить заявку»**.\n\nКод только подтверждает ваш Discord ID. Решение о приёме принимает **RT Team**. Роли и доступ к сайту появятся после одобрения.\n\nНикому не сообщайте код. Если вы не заполняли анкету, проигнорируйте это сообщение.',color:12523556}]})
   }catch(e:any){
    await sql`delete from private.challenges where id=${sid}`
    throw new Failure(400,e.status===403?'dm':'discord')
@@ -122,11 +118,19 @@ async function verifySession(data:any,r:Request){
    insert into private.forms(uid,nick,experience,about,schedule)
    select uid,${nick},${experience},${about},${schedule} from validated on conflict do nothing returning id`
  expect(rows.length===1,409,'existing')
- // Durable DB job also retries if this runtime stops.
- const task=processQueue(sql,discord).catch(()=>console.warn('queue retry pending'))
- if(typeof (globalThis as any).EdgeRuntime!=='undefined') (globalThis as any).EdgeRuntime.waitUntil(task)
- else await task
- return out({ok:true,ref:rows[0].id.slice(0,8).toUpperCase()})
+ // The applicant may only enqueue a pending form. A private worker handles decisions.
+ const id=rows[0].id
+ const delivery=processQueue(sql,discord,id).then(r=>r.notified).catch(()=>{
+   console.warn('RT channel alert queued for retry',id.slice(0,8))
+   return false
+ })
+ const runtime=(globalThis as any).EdgeRuntime
+ if(runtime)runtime.waitUntil(delivery)
+ let timer:ReturnType<typeof setTimeout>|undefined
+ try{
+  const notified=await Promise.race([delivery,new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),8000)})])
+  return out({ok:true,ref:id.slice(0,8).toUpperCase(),notified})
+ }finally{clearTimeout(timer)}
 }
 Deno.serve(async r=>{
  try{
@@ -138,19 +142,12 @@ Deno.serve(async r=>{
    const auth=r.headers.get('x-rt-cron')
    expect(auth && auth.length===96 && await digest(auth)===await digest(await vault('recruit-cron')),403,'forbidden')
    const discord=await discordClient()
-   // A slow DM or transient Discord failure must not starve existing reviews.
-   const checks=processConfirmations(sql,discord,member).catch(()=>console.warn('confirmation retry pending'))
-   const runtime=(globalThis as any).EdgeRuntime
-   if(runtime)runtime.waitUntil(checks)
-   let timer:ReturnType<typeof setTimeout>|undefined
-   try{await Promise.race([checks,new Promise<void>(resolve=>{timer=setTimeout(resolve,4000)})])}
-   finally{clearTimeout(timer)}
    return out({ok:true,work:await processQueue(sql,discord)})
   }
   expect(r.headers.get('origin')===origin,403,'origin')
   expect(r.headers.get('content-type')?.split(';')[0]==='application/json' && Number(r.headers.get('content-length')||99999)<6500,400)
   const data=await r.json().catch(()=>null)
-  expect(data && (data.action==='apply'||data.action==='code'||data.action==='submit'))
+  expect(data && (data.action==='code'||data.action==='submit'))
   return await verifySession(data,r)
  }catch(e){
   if(e instanceof Failure) return out({error:e.code},e.status)
