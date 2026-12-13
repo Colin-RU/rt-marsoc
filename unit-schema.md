@@ -75,3 +75,24 @@ select cron.schedule('rt-unit-notices','* * * * *',$$
  where exists(select 1 from private.unit_events where message_id is null and retry_at<=now())
 $$);
 ```
+
+## Результаты тестов
+
+Применяется один раз перед публикацией функции `gallery` с модулем `quiz.ts`. В проекте RT применено в миграции `rt_roster_quiz_results`. Прямого доступа из браузера нет.
+
+```sql
+create table private.rt_quiz_results (
+ uid text not null check (uid ~ '^[0-9]{17,20}$'),
+ attempt_id uuid not null,
+ chapter_id text not null check (length(chapter_id) between 1 and 100),
+ title text not null check (length(title) between 1 and 300),
+ score integer not null,
+ total integer not null check (total > 0),
+ completed_at timestamptz not null default now(),
+ primary key (uid,attempt_id),
+ check (score between 0 and total)
+);
+create index rt_quiz_history on private.rt_quiz_results (uid,chapter_id,completed_at desc,attempt_id);
+alter table private.rt_quiz_results enable row level security;
+revoke all on private.rt_quiz_results from public,anon,authenticated;
+```

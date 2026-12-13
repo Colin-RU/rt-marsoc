@@ -1,4 +1,5 @@
 import {deviceSessions} from './device.ts'
+import {recordQuiz} from './quiz.ts'
 import {createUnitService} from './unit.ts'
 import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:3,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
@@ -272,7 +273,11 @@ async function serve(r:Request){
   const data=await r.json().catch(()=>null)
   expect(data&&typeof data.action==='string')
   const action=data.action
-  if(action==='unit')return out(await unit.handle(await session(r,false),data))
+  if(action==='unit'){
+   const user=await session(r,false)
+   if(data.section==='tests')return out(await recordQuiz({sql,limit,expect},user,data))
+   return out(await unit.handle(user,data))
+  }
   expect(Number(r.headers.get('content-length'))<3000)
   if(action==='public'){
    const offset=data.offset??0
