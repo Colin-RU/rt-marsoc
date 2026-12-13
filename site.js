@@ -233,6 +233,24 @@ function sectionTest(obj,section){
  const part=examGroups.find(item=>item.id===obj.id)?.parts.find(item=>item.id===section.testId);
  return part?'<div class="sectionTest"><span class="label">Подтест</span>'+examRow(part)+'</div>':''
 }
+function lessonBlocks(section){
+ return Array.isArray(section.blocks)?section.blocks.filter(block=>block&&typeof block.title==='string'):[]
+}
+function chapterText(ch){
+ const content=ch.sections.flatMap(s=>[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example]));
+ return [courseTitle(ch.id),ch.title,ch.source,ch.lead,...content].join(' ').toLowerCase().replaceAll('ё','е')
+}
+function chapterSources(sources){
+ if(!Array.isArray(sources))return '';
+ const links=sources.map(source=>{
+  if(typeof source?.title!=='string'||!source.title.trim()||typeof source.url!=='string')return '';
+  let url;
+  try{url=new URL(source.url)}catch{return ''}
+  if(url.protocol!=='https:'||url.host!=='community.bistudio.com'||url.username||url.password)return '';
+  return '<li><a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(source.title)+' '+icon('out')+'</a></li>'
+ }).join('');
+ return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
+}
 function lesson(obj){
  const para=t=>(t||'').split(/\n\n+/).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('');
  const rows=(s)=>{
@@ -254,7 +272,11 @@ function lesson(obj){
   const lines=obj.id==='comms'&&s.title.includes('Alpha');
   return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
  };
- return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+sectionTest(obj,s)+'</section>').join('')+
+ const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text)+
+  (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
+  (b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
+ return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
+ chapterSources(obj.sources)+
  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'+testLink(obj)
 }
 const readingTabs=[['guide','Методичка'],['tests','Тесты']];
@@ -292,6 +314,7 @@ function book(id){
   '<a class="btn red" href="#'+(next?'guide/'+next.id:'tests')+'">'+(next?'Следующая глава':'Все тесты')+icon('arrow')+'</a></div></article></div>';
  window.renderLessonImages(obj);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
+ const searchText=list.map(chapterText);
  const isDone=v=>get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
@@ -307,10 +330,7 @@ function book(id){
  function filter(){
   const q=search.value.toLowerCase().trim().replaceAll('ё','е');
   expand(Boolean(q));
-  links.forEach((a,i)=>{
-   const v=list[i],txt=[courseTitle(v.id),v.title,v.source,v.lead,...v.sections.flatMap(s=>[s.title,s.text,...(s.items||[])])].join(' ').toLowerCase().replaceAll('ё','е');
-   a.hidden=!txt.includes(q)
-  });
+  links.forEach((a,i)=>a.hidden=!searchText[i].includes(q));
   $$('#indexLinks .bookSource').forEach(label=>{
    let a=label.nextElementSibling;
    while(a?.matches('a[hidden]'))a=a.nextElementSibling;

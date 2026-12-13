@@ -2,6 +2,16 @@
 .readtabs a{font:600 16px/1.3 var(--cond);text-transform:uppercase;letter-spacing:.055em;text-decoration:none;padding-block:9px;color:#dcdee2;border-bottom:3px solid transparent}
 .readtabs a[aria-current],.readtabs a:hover{color:white;border-color:#e6283f}
 .study article .lesson p{white-space:pre-line}.lesson p+p{margin-top:1em}.lesson h3{line-height:1.28}
+.lessonBlock{margin-top:24px;overflow-wrap:anywhere}
+.lessonBlock h4{margin:0 0 8px;font:650 clamp(17px,1.35vw,20px)/1.35 var(--body);letter-spacing:-.01em}
+.lessonBlock ul{margin-top:10px}.lessonBlock li{margin-top:5px}
+.lessonExample{margin-top:15px;padding:14px clamp(14px,2vw,22px);background:#eae8e2;border-left:3px solid #a4141e}
+.lessonExample strong,.chapterSources h3{font:550 14px/1.35 var(--cond);letter-spacing:.06em;text-transform:uppercase;color:#962034}
+.lessonExample strong{display:block;margin-bottom:6px}.lessonExample p{font-size:16px;line-height:1.5;color:#28292c}
+.chapterSources{border-top:1px solid var(--rule);padding:18px 0 4px}
+.chapterSources ul{list-style:none;padding:0;margin:6px 0 0;display:flex;flex-wrap:wrap;gap:4px 20px}
+.chapterSources a{display:inline-flex;gap:7px;align-items:center;font-size:15px;line-height:1.35;text-underline-offset:3px;padding-block:5px;overflow-wrap:anywhere}
+.chapterSources svg{width:14px;height:14px;color:#a4141e}.chapterSources a:hover{color:#a4141e}
 .rankrows{margin:18px 0 0}.rankrows div{display:grid;grid-template-columns:1fr 1.4fr;align-items:baseline;gap:16px;padding:12px 14px}
 .rankrows div:nth-child(odd){background:#eae8e2}
 .rankrows dt{font-weight:600}.rankrows dd{margin:0;color:#46474d}
