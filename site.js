@@ -563,6 +563,7 @@ async function recheckLibrary(force=false){
   accessNotice.hidden=true
  }else if(!guide.length&&window.RTGallery.active())memberNotice(false)
 }
+window.refreshLessonAssets=()=>recheckLibrary(true);
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
  restrictedPage,

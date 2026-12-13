@@ -57,49 +57,118 @@
     viewer.showModal();
   }
 
-  function figure(key) {
-    const [caption, alt] = pictures[key];
+  const layouts = ['ranks','photos','diagrams','gestures','emblem'];
+  function figure(key, plate) {
+    const [caption, alt] = plate ? [plate.caption, plate.alt || plate.caption] : pictures[key];
     const ui = ['acre152', 'stopSignal', 'goSignal'].includes(key);
     const wrap = document.createElement('figure');
     wrap.className = 'lesson-image' + (ui ? ' lesson-interface' : '');
+    wrap.dataset.asset = key;
     wrap.innerHTML = `
       <button type="button" aria-haspopup="dialog">
         <img decoding="async">
         <svg aria-hidden="true"><use href="#plus"/></svg>
+        <span class="lesson-retry" hidden>Изображение не загрузилось. Повторить</span>
       </button>
       <figcaption><strong></strong><span></span></figcaption>`;
     const button = wrap.querySelector('button');
     const photo = wrap.querySelector('img');
-    button.setAttribute('aria-label', 'Увеличить изображение. ' + alt);
-    wrap.querySelector('strong').textContent = ui ? 'Arma 3' : 'USMC';
-    wrap.querySelector('span').textContent = caption;
+    const retry = wrap.querySelector('.lesson-retry');
+    const label = 'Увеличить изображение. ' + alt;
+    if (plate) wrap.querySelector('strong').remove();
+    else wrap.querySelector('strong').textContent = ui ? 'Arma 3' : 'USMC';
+    wrap.querySelector('figcaption span').textContent = caption;
     photo.alt = alt;
-    photo.loading = ui ? 'lazy' : 'eager';
-    photo.onerror = () => wrap.remove();
-    photo.src = window.RT_IMAGES[key];
-    button.onclick = () => openViewer(button, photo, caption);
+    if (plate?.width && plate?.height) {
+      photo.width = plate.width;
+      photo.height = plate.height;
+    }
+    photo.loading = plate || ui ? 'lazy' : 'eager';
+    photo.onerror = () => {
+      retry.hidden = false;
+      wrap.classList.add('is-missing');
+      button.setAttribute('aria-label', 'Загрузить ещё раз. ' + alt);
+      button.removeAttribute('aria-haspopup');
+    };
+    function load() {
+      const url = window.RT_IMAGES?.[key];
+      if (!url) { photo.onerror(); return; }
+      retry.hidden = true;
+      wrap.classList.remove('is-missing');
+      button.setAttribute('aria-label', label);
+      button.setAttribute('aria-haspopup','dialog');
+      photo.src = url;
+    }
+    button.onclick = async () => {
+      if (!retry.hidden) {
+        button.disabled = true;
+        try { await window.refreshLessonAssets?.(); }
+        finally { button.disabled = false; if (wrap.isConnected) load(); }
+        return;
+      }
+      openViewer(button, photo, caption);
+    };
+    load();
     return wrap;
+  }
+
+  function plates(section, data) {
+    const layout = layouts.includes(data.layout) ? data.layout : 'diagrams';
+    const group = document.createElement('div');
+    group.className = 'handbook-media handbook-' + layout;
+    if (data.plateTitle) {
+      const heading = document.createElement('h4');
+      heading.textContent = data.plateTitle;
+      group.append(heading);
+    }
+    const grid = document.createElement('div');
+    grid.className = 'handbook-grid';
+    for (const plate of data.plates) {
+      if (plate?.key && plate.caption) grid.append(figure(plate.key, plate));
+    }
+    if (!grid.childElementCount) return;
+    group.append(grid);
+    section.insertBefore(group, section.querySelector('.sectionTest'));
+    return group;
   }
 
   window.renderLessonImages = obj => {
     const article = document.querySelector('.study article');
     const summary = article?.querySelector('.summary');
     if (!summary || article.querySelector('.lesson-image')) return;
+    const shortcuts = document.createElement('div');
+    shortcuts.setAttribute('role','group');
+    shortcuts.className = 'plate-shortcuts';
+    shortcuts.setAttribute('aria-label','Иллюстрации главы');
     const key = obj.image || obj.id;
-    const known = id => Object.hasOwn(pictures, id) && window.RT_IMAGES?.[id];
+    const known = id => Object.hasOwn(pictures, id);
     if (known(key)) summary.after(figure(key));
     const sections = [...article.querySelectorAll('.lesson')];
     const hasInterface = obj.sections.some(s => s.image === 'acre152');
     let interfaceAdded = key === 'acre152' || hasInterface;
     sections.forEach((section, i) => {
-      const {image, title, signals} = obj.sections[i];
+      const data = obj.sections[i];
+      if (!data) return;
+      const {image, title, signals} = data;
       if (known(image) && image !== key) section.querySelector('h3').after(figure(image));
-      if (Array.isArray(signals)) {
+      if (data.plates?.length) {
+        const group = plates(section,data);
+        if (!group) return;
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.textContent = data.shortcut || data.plateTitle || data.title;
+        jump.onclick = () => {
+          group.querySelector('button').focus({preventScroll:true});
+          group.scrollIntoView({block:'start'});
+        };
+        shortcuts.append(jump);
+      }
+      else if (Array.isArray(signals)) {
         const frames = signals.filter(known);
         if (frames.length) {
           const pair = document.createElement('div');
           pair.className = 'lessonSignals';
-          pair.append(...frames.map(figure));
+          pair.append(...frames.map(id => figure(id)));
           section.insertBefore(pair, section.querySelector('.sectionTest'));
         }
       }
@@ -108,5 +177,11 @@
         interfaceAdded = true;
       }
     });
+    if (shortcuts.childElementCount) {
+      const label = document.createElement('strong');
+      label.textContent = 'Иллюстрации';
+      shortcuts.prepend(label);
+      summary.before(shortcuts);
+    }
   };
 })();

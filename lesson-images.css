@@ -139,3 +139,42 @@
     padding: 0 7px;
   }
 }
+
+/* Private handbook. Keep the whole diagram visible at all widths. */
+.handbook-media{margin:24px 0 28px}
+.handbook-media h4{margin:0 0 14px;padding-top:16px;border-top:1px solid #d5d4ce;font:600 19px/1.3 var(--cond);color:#191b1e}
+.handbook-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.handbook-grid figure.lesson-image{margin:0;min-width:0}
+.handbook-grid .lesson-image button{background:#f7f6f3;border:1px solid #d8d6d1;padding:0;display:grid;place-items:center}
+.handbook-grid .lesson-image img{display:block;width:100%;height:auto;object-fit:contain;object-position:center;aspect-ratio:4/3}
+.handbook-grid .lesson-image figcaption{justify-content:center;text-align:center;color:#202225;font-size:14px;line-height:1.35;font-weight:600;margin:9px 0 0}
+.handbook-grid .lesson-image svg{width:26px;height:26px;padding:4px;right:6px;bottom:6px}
+.handbook-ranks .lesson-image img{height:122px;padding:14px;aspect-ratio:auto}
+.handbook-ranks .handbook-grid{row-gap:22px}
+.handbook-gestures .lesson-image button{background:#454b48}
+.handbook-gestures .lesson-image img{height:clamp(195px,25vw,350px);aspect-ratio:auto}
+.handbook-emblem .handbook-grid{grid-template-columns:minmax(0,220px);justify-content:center}
+.handbook-emblem .lesson-image img{aspect-ratio:1/1;padding:14px}
+.handbook-diagrams .handbook-grid{grid-template-columns:minmax(0,1fr);gap:24px}
+.handbook-diagrams .lesson-image button{background:white}
+.handbook-diagrams .lesson-image img{width:100%;height:auto;aspect-ratio:auto;max-height:520px;object-fit:contain}
+.lesson-image.is-missing button{min-height:110px;cursor:pointer;background:#f7f6f3;border:1px solid #ccc}
+.lesson-image.is-missing img,.lesson-image.is-missing svg{display:none}
+.lesson-retry:not([hidden]){display:block;color:#9b1020;font:600 14px/1.5 var(--body);padding:16px}
+.lesson-image button:focus-visible{outline:3px solid #bb1324;outline-offset:3px}
+@media(max-width:640px){
+ .handbook-grid{gap:12px}
+ .handbook-ranks .handbook-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .handbook-photos .handbook-grid{grid-template-columns:minmax(0,1fr);gap:18px}
+ .handbook-gestures .handbook-grid{gap:6px}
+ .handbook-gestures .lesson-image img{height:clamp(155px,48vw,285px)}
+ .handbook-grid .lesson-image figcaption{font-size:13px}
+ .handbook-grid .lesson-image svg{width:22px;height:22px;right:2px;bottom:2px}
+}
+
+.study article .plate-shortcuts{display:flex;align-items:baseline;gap:6px 16px;flex-wrap:wrap;margin:18px 0 22px;padding:12px 0;border-bottom:1px solid #d5d4ce}
+.plate-shortcuts strong{font:600 14px/1.35 var(--cond);text-transform:uppercase;letter-spacing:.055em}
+.plate-shortcuts button{background:transparent;color:#a4141e;font:600 15px/1.4 var(--body);border:0;cursor:pointer;padding:5px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#cdb4b6}
+.plate-shortcuts button:is(:hover,:focus-visible){text-decoration-color:currentColor}
+.handbook-media{scroll-margin-top:114px}
+@media(max-width:640px){.plate-shortcuts strong{flex-basis:100%}.handbook-media{scroll-margin-top:88px}}
