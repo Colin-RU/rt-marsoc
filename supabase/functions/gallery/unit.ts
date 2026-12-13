@@ -122,7 +122,10 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
         if(!removing){
           if(roster){
             expect(d.rankId===''||ranks.some(r=>r.id===d.rankId))
-            content={unit:field(d.unit,55),squad:field(d.squad,55,0),position:field(d.position,65),rankId:d.rankId}
+            // Older clients omit these fields. Only an explicit empty string clears them.
+            const optional=(key:string,max:number)=>field(d[key]===undefined?(prev?.content[key]??''):d[key],max,0)
+            content={unit:field(d.unit,55),squad:field(d.squad,55,0),position:field(d.position,65),rankId:d.rankId,
+              specialization:optional('specialization',80),clearance:optional('clearance',160)}
           }else if(award){
             expect(medals.some(r=>r.id===d.medalId))
             const date=field(d.date,10)
@@ -139,6 +142,14 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
         expect(row,409,'conflict')
         const event:UnitEvent={ref,actor:user.uid,target:subject!,section,operation:removing?'delete':prev?'edit':'create',
           title:brief(content),previous:prev&&roster?brief(prev.content):undefined}
+        if(roster&&prev&&!removing&&event.previous===event.title){
+          const spec=(prev.content.specialization??'')!==content.specialization
+          const clearance=(prev.content.clearance??'')!==content.clearance
+          delete event.previous
+          if(spec&&clearance)event.title='Обновлены специализация и допуски'
+          else if(spec)event.title='Обновлена специализация'
+          else if(clearance)event.title='Обновлены допуски'
+        }
         await tx`insert into private.unit_events(id,entry_id,version,actor,operation,notice)
           values(${ref},${row.id},${row.version},${user.uid},${event.operation},${tx.json(unitNotice(event))})`
       })
@@ -146,16 +157,22 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
     }
 
     const assignments=[],awards=[],reports=[]
+    const assigned=new Set<string>()
     const rows=await sql`select * from private.unit_entries where section=${section} and removed_at is null order by updated_at desc`
     for(const row of rows){
       const id=byUid.get(row.subject)?.id||await publicId(row.subject)
       const entry={...row.content,id:row.id,version:row.version}
-      if(roster){if(byUid.has(row.subject))assignments.push({...entry,id})}
-      else if(award)awards.push({...entry,memberId:id})
+      if(roster){
+        if(!byUid.has(row.subject))continue
+        assigned.add(id)
+        assignments.push({specialization:'',clearance:'',...entry,id})
+      }else if(award)awards.push({...entry,memberId:id})
       else reports.push({...entry,authorId:id,createdAt:row.created_at,updatedAt:row.updated_at})
     }
     return {ok:true,me:{id:me!.id,name:me!.name,manage:user.manage,staff:user.staff},
-      members,ranks,medals,assignments,awards,reports,notice}
+      members:roster?members.filter(m=>assigned.has(m.id)):members,
+      ...(roster&&user.manage?{candidates:members.filter(m=>!assigned.has(m.id)).map(({id,name,rank})=>({id,name,rank}))}:{}),
+      ranks,medals,assignments,awards,reports,notice}
   }
   return {access,handle,flush}
 }
