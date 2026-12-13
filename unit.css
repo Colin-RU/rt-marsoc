@@ -12,8 +12,8 @@
 .ru-unit .readtabs a:hover, .ru-unit .readtabs [aria-current] { color:white; border-bottom-color:#ee233b }
 .ru-unit .ru-main { max-width:1220px; min-height:44vh; padding:clamp(30px,3.4vw,50px) 0 clamp(58px,7vw,98px) }
 .ru-unit .ru-overview, .ru-unit .ru-filters, .ru-unit .ru-meta, .ru-unit .ru-controls, .ru-unit .ru-buttons,
-.ru-unit .ru-bottom, .ru-unit .ru-formhead, .ru-unit .ru-head { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
-.ru-unit .ru-overview, .ru-unit .ru-head, .ru-unit .ru-formhead { justify-content:space-between }
+.ru-unit .ru-bottom, .ru-unit .ru-formhead { display:flex; flex-wrap:wrap; align-items:center; gap:12px }
+.ru-unit .ru-overview, .ru-unit .ru-formhead { justify-content:space-between }
 .ru-unit .ru-overview { gap:18px }
 .ru-unit .ru-overview > div:first-child { flex:1 1 420px; min-width:0 }
 .ru-unit .ru-count { display:block; font:600 clamp(25px,2.6vw,36px)/1.2 var(--cond); letter-spacing:-.015em }
@@ -35,22 +35,57 @@
 .ru-unit .ru-button.ru-danger:hover { color:var(--ru-wine); border-color:var(--ru-wine); background:#f9eeee }
 .ru-unit .ru-status:not(:empty) { padding:14px 18px; font-size:15px; color:#145638; background:#e5eee7; border-left:3px solid #387553; margin-bottom:20px; scroll-margin-block:22px }
 .ru-unit .ru-status.ru-error, .ru-unit .ru-feedback:not(:empty) { color:var(--ru-wine); background:#f6e5e4; border-left:3px solid var(--red) }
-.ru-unit .ru-head { color:#fff; background:#16181b; border-left:4px solid var(--red); padding:16px 22px; gap:10px }
-.ru-unit .ru-head h2 { font-size:24px; line-height:1.24; letter-spacing:.008em }
-.ru-unit .ru-head span { font-size:14px; color:#e4e6e9 }
-.ru-unit .ru-group { background:#fff; margin-top:22px }
-.ru-unit .ru-wait .ru-head { background:#3a3b3e; border-color:#a1a1a1 }
-.ru-unit .ru-group h3 {
-  background:#eae9e5; color:#28292d; padding:13px 26px; font:600 17px/1.35 var(--cond); letter-spacing:.04em;
+.ru-unit .ru-bottom small { display:block; color:var(--ru-muted); font:400 13px/1.45 var(--body); margin-top:3px }
+.ru-roster .ru-overview { margin-bottom:22px }
+.ru-roster .ru-filters[hidden] { display:none }
+.ru-roster .ru-sheet { background:white; box-shadow:0 1px 0 #1113 }
+.ru-roster .ru-table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:14px; line-height:1.45 }
+.ru-roster .ru-table thead { color:white; background:#1b1e23; border-left:4px solid var(--red) }
+.ru-roster .ru-table th, .ru-roster .ru-table td { text-align:left; vertical-align:middle; padding:18px 12px }
+.ru-roster .ru-table [scope=col] { text-transform:uppercase; font:550 15px/1.18 var(--cond); letter-spacing:.045em; overflow-wrap:normal; padding-block:17px }
+.ru-roster .ru-table [scope=col]:first-child { width:17% }
+.ru-roster .ru-table [scope=col]:nth-child(3), .ru-roster .ru-table [scope=col]:nth-child(6) { width:15% }
+.ru-roster .ru-editable [scope=col]:last-child { width:154px; text-align:center }
+.ru-roster .ru-table [scope=row] { font-weight:650; font-size:15px; padding-left:18px }
+.ru-roster .ru-table tbody tr { border-bottom:1px solid #dededb }
+.ru-roster .ru-table tbody .ru-division { border-top:2px solid #9fa4ac }
+.ru-roster .ru-table tbody tr:nth-child(even) { background:#fafaf8 }
+.ru-roster .ru-table tbody tr:hover:not(:has(.ru-table-empty)) { background:#f2f4f6 }
+.ru-roster .ru-table .ru-lead [scope=row] { box-shadow:inset 4px 0 var(--red) }
+.ru-roster .ru-table .ru-lead [data-label="Должность"] { color:var(--ru-wine); font-weight:600 }
+.ru-roster .ru-table [data-label="Действия"] { text-align:center; padding:8px 5px }
+.ru-roster .ru-table .ru-record-edit { white-space:nowrap; font-size:13px; padding:8px 11px; min-height:38px; border-color:#c5c6c7 }
+.ru-roster .ru-blank { color:#929497 }
+.ru-roster .ru-table .ru-table-empty { text-align:center; padding:clamp(44px,6vw,80px) 20px; border-inline:1px solid #dededb }
+.ru-roster .ru-table-empty strong { font:600 26px/1.24 var(--cond); display:block }
+.ru-roster .ru-table-empty p { font:400 15px/1.5 var(--body); color:var(--ru-muted); margin:9px auto 0; max-width:52ch }
+.ru-roster .ru-table-empty button { margin-top:14px }
+.ru-roster .ru-field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px }
+.ru-roster .ru-field-grid label { min-width:0 }
+.ru-roster .ru-form .ru-note { margin:16px 0 0 }
+@media (min-width:1001px) and (max-width:1350px) {
+  .ru-roster .ru-table [scope=col] { font-size:13px; letter-spacing:.025em; padding-inline:6px }
+  .ru-roster .ru-table td { padding-inline:6px }
+  .ru-roster .ru-table .ru-record-edit { padding:8px 7px; font-size:12px }
+  .ru-roster .ru-editable [scope=col]:last-child { width:138px }
 }
-.ru-unit .ru-group ul { padding:0; margin:0; list-style:none }
-.ru-unit .ru-person { display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) auto; gap:14px 24px; align-items:center; padding:15px 26px; border-bottom:1px solid #e1e1dc; font-size:15px }
-.ru-unit .ru-person:last-child { border-bottom-color:var(--rule) }
-.ru-unit .ru-person.ru-lead { background:#fff9f6; box-shadow:inset 4px 0 0 var(--red) }
-.ru-unit .ru-lead > div:nth-child(2) { color:var(--ru-wine); font-weight:600 }
-.ru-unit .ru-person strong { font-size:16px; font-weight:650 }
-.ru-unit .ru-person small, .ru-unit .ru-bottom small { display:block; color:var(--ru-muted); font:400 13px/1.45 var(--body); margin-top:3px }
-.ru-unit .ru-person .ru-button { min-width:118px }
+@media (max-width:1000px) {
+  .ru-roster .ru-table, .ru-roster .ru-table tbody { display:block }
+  .ru-roster .ru-table thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
+  .ru-roster .ru-sheet { border-top:3px solid var(--ink) }
+  .ru-roster .ru-table tbody tr { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); align-items:start; gap:0 14px; padding:0 18px 12px; border:1px solid #d5d5d3 }
+  .ru-roster .ru-table tbody tr + tr { margin-top:14px }
+  .ru-roster .ru-table [scope=row] { grid-column:1/-1; margin:0 -18px; padding:14px 18px; font-size:17px; background:#202329; color:white }
+  .ru-roster .ru-table [data-label] { border-bottom:1px solid #e4e4e2; padding:11px 0; height:100% }
+  .ru-roster .ru-table [data-label]:not([data-label="Действия"])::before { content:attr(data-label); display:block; font:550 13px var(--cond); color:var(--ru-muted); letter-spacing:.04em; text-transform:uppercase; margin-bottom:3px }
+  .ru-roster .ru-table [data-label="Действия"] { grid-column:1/-1; padding:12px 0 0; border:0 }
+  .ru-roster .ru-table .ru-record-edit { width:100%; min-height:44px }
+  .ru-roster .ru-table tbody tr:has(.ru-table-empty) { display:block; padding:0 }
+  .ru-roster .ru-table .ru-table-empty { display:block; border:0 }
+}
+@media (max-width:600px) {
+  .ru-roster .ru-field-grid { grid-template-columns:minmax(0,1fr) }
+}
 .ru-unit .ru-self { display:inline-block; font:600 12px/1.3 var(--cond); text-transform:uppercase; letter-spacing:.08em; margin-left:9px; vertical-align:2px; padding:2px 6px; background:#f8e6e7; color:var(--ru-wine) }
 .ru-unit .ru-entry { background:#fff; padding:clamp(22px,2.2vw,34px); border-top:2px solid var(--ink); border-bottom:1px solid var(--rule) }
 .ru-unit .ru-entry + .ru-entry { margin-top:18px }
@@ -90,12 +125,6 @@
 .ru-unit .ru-buttons > .ru-button { min-height:48px }
 .ru-unit .ru-buttons .ru-danger { margin-left:auto }
 @media (max-width:740px) {
-  .ru-unit .ru-person { grid-template-columns:minmax(0,1fr) auto; padding:14px 17px; gap:4px 12px }
-  .ru-unit .ru-person > div:nth-child(2) { grid-row:2; grid-column:1; font-size:14px }
-  .ru-unit .ru-person .ru-button { grid-column:2; grid-row:1/3; min-width:0; padding:8px 11px }
-  .ru-unit .ru-group h3 { padding:12px 17px }
-  .ru-unit .ru-head { padding:14px 16px }
-  .ru-unit .ru-head h2 { font-size:21px }
   .ru-unit .ru-directory ol { columns:1 }
   .ru-unit .ru-filters { flex-wrap:wrap; margin:20px 0; gap:8px }
   .ru-unit .ru-filters .ru-search { flex-basis:100% }
@@ -113,7 +142,6 @@
   .ru-unit .ru-create, .ru-unit .ru-create .btn { width:100% }
   .ru-unit .readtabs { display:grid; grid-template-columns:1.17fr 1.05fr .77fr; gap:9px; margin-top:15px }
   .ru-unit .readtabs a { letter-spacing:.01em; font-size:14px; line-height:1.28; text-wrap:balance; min-height:60px; padding-block:9px }
-  .ru-unit .ru-person .ru-button { font-size:13px; padding:8px }
   .ru-unit .ru-controls { width:100%; margin-left:0 }
   .ru-unit .ru-entry { padding:18px }
   .ru-unit .ru-dialog { width:96vw; max-width:96vw }
@@ -121,4 +149,14 @@
   .ru-unit .ru-formhead .kicker { font-size:11px }
   .ru-unit .ru-formhead .kicker::before { width:19px }
   .ru-unit .ru-form .btn { padding:11px 14px; gap:10px }
+}
+
+/* Keep the primary action reachable on short screens. */
+@media (max-height:800px) {
+  .ru-roster .ru-form { padding-top:4px; padding-bottom:16px }
+  .ru-roster .ru-form h2 { margin:3px 0 10px; font-size:32px }
+  .ru-roster .ru-form label { margin-top:10px }
+  .ru-roster .ru-form input, .ru-roster .ru-form select { min-height:40px; margin-top:4px; padding-block:8px }
+  .ru-roster .ru-form .ru-note, .ru-roster .ru-form .ru-notify { margin-top:10px }
+  .ru-roster .ru-form .ru-buttons { margin-top:14px }
 }

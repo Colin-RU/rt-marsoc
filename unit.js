@@ -128,7 +128,9 @@
         assignments = byId(data.assignments);
         if (dialog.open) dialog.close();
         if (!read) clearFilter();
-        announce(read ? '' : (operation==='delete' ? 'Запись удалена.' : 'Изменения сохранены.') +
+        const saved = isRoster ? (operation==='delete' ? 'Игрок выписан.' : payload.version ? 'Назначение обновлено.' : 'Игрок добавлен в состав.')
+          : operation==='delete' ? 'Запись удалена.' : 'Изменения сохранены.';
+        announce(read ? '' : saved +
           (data.notice==='queued' ? ' Уведомление в Discord ожидает отправки.' :
            data.notice==='sent' ? ' Уведомление отправлено в Discord.' : ''));
         render();
@@ -156,18 +158,22 @@
 
     function render() {
       $('.ru-panel').hidden = false;
-      const n = data.members.length;
+      const n = isRoster ? assignments.size : data.members.length;
+      if (isRoster && !n) clearFilter();
+      $('.ru-filters').hidden = isRoster && !n;
       const badges = data.members.reduce((sum,m) => sum + m.medals.length, data.awards.length);
       const units = new Set(data.assignments.map(a => norm(a.unit))).size;
-      $('.ru-count').textContent = isRoster ? players(n)+' · '+plural(units,'подразделение','подразделения','подразделений')
+      $('.ru-count').textContent = isRoster ? (n ? players(n)+' · '+plural(units,'подразделение','подразделения','подразделений') : 'Личный состав')
         : isAwards ? plural(badges,'награда','награды','наград')
         : plural(data.reports.length,'отчёт','отчёта','отчётов');
       $('.ru-access').textContent = isReports ? 'Игроки RT могут читать и публиковать отчёты. Свои записи можно изменить или удалить.' +
           (data.me.staff ? ' Вам также доступно удаление чужих отчётов.' : '')
-        : isRoster ? (data.me.manage ? 'Вы можете назначать игроков и менять их должности.' : 'Для перевода или назначения обратитесь к командиру.')
+        : isRoster ? (data.me.manage ? (n ? 'Выберите «Редактировать» в строке игрока, чтобы изменить назначение или выписать его.' : 'Командование вносит игроков в таблицу вручную.') : 'По вопросам назначения и перевода обратитесь к командиру.')
         : data.me.manage ? 'Вы можете вести наградной лист. Награды из Discord доступны для просмотра.'
         : 'Награды на сайте оформляет командование. Здесь также видны награды из Discord.';
-      $('.ru-create').innerHTML = isReports ? action('add',icon('plus')+'Написать отчёт','','btn red')
+      $('.ru-create').innerHTML = isRoster && data.me.manage
+        ? action('add',icon('plus')+'Вписать игрока','','btn red')
+        : isReports ? action('add',icon('plus')+'Написать отчёт','','btn red')
         : isAwards && data.me.manage && data.medals.length && n ? action('add',icon('plus')+'Наградить игрока','','btn red') : '';
       $('.ru-directory').innerHTML = isAwards && data.medals.length ? `
         <details><summary>Список наград RT · ${data.medals.length}</summary>
@@ -182,7 +188,7 @@
       const matches = (id,...values) => (!onlyMe || id===data.me.id) && (!q || norm(values.join(' ')).includes(q));
       const markup = isRoster ? roster(matches) : isAwards ? awards(matches) : reports(matches);
       const filtered = q || onlyMe;
-      const empty = isRoster ? 'В составе пока нет игроков.' : isAwards ? 'Наград пока нет.' : 'Пока нет отчётов.';
+      const empty = isAwards ? 'Наград пока нет.' : 'Пока нет отчётов.';
       feed.innerHTML = markup || `<div class="ru-empty">
         <strong>${filtered ? 'По этому запросу ничего не найдено.' : empty}</strong>
         ${filtered ? action('reset','Сбросить фильтры') : isReports ? '<p>Расскажите, как прошла игра или тренировка.</p>' : ''}
@@ -190,41 +196,50 @@
     }
     const displayName = (id,fallback) =>
       esc(members.get(id)?.name || fallback || 'Бывший участник') + (id===data.me.id ? self : '');
+    function availablePlayers() {
+      return (data.candidates || data.members).filter(m => !assignments.has(m.id))
+        .slice().sort((a,b) => compare(a.name,b.name));
+    }
     function roster(matches) {
-      const groups = new Map(), pending=[];
-      for (const m of members.values()) {
-        const a = assignments.get(m.id);
-        const rank = ranks.get(a?.rankId)?.name || m.rank;
-        if (!matches(m.id,m.name,m.command,rank,a?.unit,a?.squad,a?.position)) continue;
-        const entry = {m,a,rank,lead:!!m.command || command(a?.position)};
-        if (!a) { pending.push(entry); continue; }
-        const key = norm(a.unit);
-        if (!groups.has(key)) groups.set(key,{name:a.unit,teams:new Map(),size:0});
-        const group = groups.get(key);
-        group.size++;
-        const team = norm(a.squad);
-        if (!group.teams.has(team)) group.teams.set(team,{name:a.squad,rows:[]});
-        group.teams.get(team).rows.push(entry);
+      const editable = data.me.manage;
+      const columns = ['Игрок','Звание','Подразделение','Отделение','Должность','Специализация','Допуски'];
+      if (editable && assignments.size) columns.push('Действия');
+      const list = [];
+      for (const a of assignments.values()) {
+        const m = members.get(a.id);
+        if (!m) continue;
+        const rank = ranks.get(a.rankId)?.name || m.rank;
+        if (matches(m.id,m.name,rank,a.unit,a.squad,a.position,a.specialization,a.clearance)) {
+          list.push({m,a,rank,lead:!!m.command || command(a.position)});
+        }
       }
-      const groupOrder = (a,b) => Number(hq(b.name))-Number(hq(a.name)) || compare(a.name,b.name);
-      const rows = entries => entries.sort((a,b) => Number(b.lead)-Number(a.lead) || compare(a.m.name,b.m.name))
-        .map(({m,a,rank,lead}) => `
-          <li class="ru-person${lead?' ru-lead':''}">
-            <div><strong>${displayName(m.id)}</strong><small>${esc(rank || 'Звание не указано')}</small></div>
-            <div>${esc(a?.position || m.command || 'Без назначения')}
-              ${m.command && a?.position && norm(a.position)!==norm(m.command) ? `<small>${esc(m.command)}</small>` : ''}</div>
-            ${data.me.manage ? action('edit',a?'Изменить':'Назначить',m.id) : ''}
-          </li>`).join('');
-      const heading = (name, count) => `<div class="ru-head"><h2>${esc(name)}</h2><span>${players(count)}</span></div>`;
-      return [...groups.values()].sort(groupOrder).map(g => `
-        <section class="ru-group">${heading(g.name,g.size)}
-          ${[...g.teams.values()].sort((a,b) => Number(!b.name)-Number(!a.name)||groupOrder(a,b)).map(t => `
-            ${t.name || g.teams.size>1 ? `<h3>${esc(t.name || 'Вне отделений')}</h3>` : ''}
-            <ul>${rows(t.rows)}</ul>`).join('')}
-        </section>`).join('') + (pending.length ? `
-        <section class="ru-group ru-wait">${heading('Без назначения',pending.length)}
-          <ul>${rows(pending)}</ul>
-        </section>` : '');
+      list.sort((x,y) => Number(hq(y.a.unit))-Number(hq(x.a.unit)) || compare(norm(x.a.unit),norm(y.a.unit))
+        || compare(norm(x.a.squad),norm(y.a.squad)) || Number(y.lead)-Number(x.lead) || compare(x.m.name,y.m.name));
+      const blank = '<span class="ru-blank" aria-label="Не указано">—</span>';
+      const text = v => v ? esc(v) : blank;
+      const rows = list.map(({m,a,rank,lead},i) => {
+        const grade = rank?.split(' · ')[0] || '';
+        const cells = [
+          displayName(m.id), text(grade), text(a.unit), text(a.squad), text(a.position),
+          text(a.specialization), text(a.clearance)
+        ];
+        if (editable) cells.push(action('edit','Редактировать',m.id,'ru-record-edit'));
+        const separate = i && norm(a.unit)!==norm(list[i-1].a.unit);
+        return `<tr class="${lead?'ru-lead ':''}${separate?'ru-division':''}">${cells.map((v,j) => j
+          ? `<td data-label="${columns[j]}">${v}</td>`
+          : `<th scope="row">${v}</th>`).join('')}</tr>`;
+      }).join('');
+      const filtered = search.value.trim() || mine.getAttribute('aria-pressed')==='true';
+      const title = filtered ? (search.value.trim() ? 'Совпадений нет' : 'У вас пока нет назначения') : 'Назначений пока нет';
+      const help = filtered ? action('reset','Сбросить фильтры') :
+        editable ? '<p>Нажмите «Вписать игрока», выберите участника и укажите его должность.</p>'
+                 : '<p>Здесь появятся игроки, которых командиры внесут в состав.</p>';
+      return `<div class="ru-sheet">
+        <table class="ru-table${editable && assignments.size?' ru-editable':''}" aria-label="Личный состав RT">
+          <thead><tr>${columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
+          <tbody>${rows || `<tr><td class="ru-table-empty" colspan="${columns.length}"><strong>${title}</strong>${help}</td></tr>`}</tbody>
+        </table>
+      </div>`;
     }
     function controls(item, edit, remove) {
       return (edit||remove) ? `<div class="ru-controls">
@@ -278,29 +293,41 @@
       if (!data || busy) return;
       const item = isRoster ? assignments.get(id) : (isAwards ? data.awards : data.reports).find(r=>r.id===id);
       const member = members.get(isRoster ? id : item?.memberId);
-      if (isRoster && !member || !isRoster && id && !item || remove && !item) return;
+      if ((id && !item) || (remove && !item) || (isRoster && item && !member)) return;
       if (!isReports && !data.me.manage) return;
       if (isReports && item && item.authorId!==data.me.id && !(remove && data.me.staff)) return;
       let title, fields, submit;
       if (remove) {
-        title = isRoster ? 'Снять с должности?' : isAwards ? 'Удалить награждение?' : 'Удалить отчёт?';
+        title = isRoster ? 'Выписать игрока?' : isAwards ? 'Удалить награждение?' : 'Удалить отчёт?';
         fields = `<p class="ru-target">${esc(isReports ? item.title : member?.name || 'Бывший участник')}</p>
-          <p>${isRoster ? 'Игрок останется в составе без назначения.' : isAwards ?
+          <p>${isRoster ? 'Строка исчезнет из штатной структуры. Роли в Discord и доступ к сайту сохранятся.' : isAwards ?
             esc(medals.get(item.medalId)?.name)+' · '+esc(moment(item.date)) : 'Отчёт больше не будет виден игрокам.'}</p>`;
-        submit = isRoster ? 'Снять с должности' : 'Удалить';
+        submit = isRoster ? 'Выписать' : 'Удалить';
       } else if (isRoster) {
-        title = item ? 'Изменить назначение' : 'Назначить игрока';
-        submit = 'Сохранить';
-        fields = `<p class="ru-target">${esc(member.name)}</p>
-          ${input('Подразделение','unit',item?.unit,55,'required list="ru-units"')}
-          <datalist id="ru-units">${list(data.assignments,'unit')}</datalist>
-          ${input('Отделение (при наличии)','squad',item?.squad,55,'list="ru-squads"')}
-          <datalist id="ru-squads"></datalist>
-          ${input('Должность','position',item?.position,65,'required list="ru-positions"')}
-          <datalist id="ru-positions">${list(data.assignments,'position')}</datalist>
-          <label>Звание<select name="rankId">
-            <option value="">${member.rank ? 'Из Discord · '+esc(member.rank) : 'Как в Discord'}</option>
-            ${options(data.ranks,item?.rankId)}</select></label>`;
+        title = item ? 'Редактировать назначение' : 'Вписать игрока';
+        submit = item ? 'Сохранить' : 'Вписать';
+        const candidates = item ? [] : availablePlayers();
+        if (!item && !candidates.length) {
+          announce('Нет свободных кандидатов. Вписать можно игрока с одобренной заявкой, которого ещё нет в таблице.');
+          return;
+        }
+        fields = `${item ? `<p class="ru-target">${esc(member.name)}</p>` :
+          `<label>Игрок<select required name="id"><option value="">Выберите участника</option>${options(candidates)}</select></label>`}
+          <div class="ru-field-grid">
+            ${input('Подразделение','unit',item?.unit,55,'required list="ru-units"')}
+            <datalist id="ru-units">${list(data.assignments,'unit')}</datalist>
+            ${input('Отделение','squad',item?.squad,55,'list="ru-squads" placeholder="Необязательно"')}
+            <datalist id="ru-squads"></datalist>
+            ${input('Должность','position',item?.position,65,'required list="ru-positions"')}
+            <datalist id="ru-positions">${list(data.assignments,'position')}</datalist>
+            <label>Звание<select name="rankId">
+              <option value="">${member?.rank ? 'Из Discord · '+esc(member.rank) : 'Как в Discord'}</option>
+              ${options(data.ranks,item?.rankId)}</select></label>
+            ${input('Специализация','specialization',item?.specialization,80,'placeholder="Необязательно" list="ru-specs"')}
+            <datalist id="ru-specs">${list(data.assignments,'specialization')}</datalist>
+            ${input('Допуски','clearance',item?.clearance,160,'placeholder="Необязательно"')}
+          </div>
+          <p class="ru-note">Назначение действует только в штатной структуре сайта. Роли в Discord не изменятся.</p>`;
       } else if (isAwards) {
         title = item ? 'Изменить награждение' : 'Наградить игрока';
         submit = item ? 'Сохранить' : 'Наградить';
@@ -329,7 +356,7 @@
           <p class="ru-feedback" role="alert"></p>
           <div class="ru-buttons"><button class="btn red" type="submit">${submit}</button>
             ${action('cancel','Отмена')}
-            ${isRoster && item && !remove ? action('remove','Снять с должности',id,'ru-danger') : ''}
+            ${isRoster && item && !remove ? action('remove','Выписать',id,'ru-danger') : ''}
           </div>
         </form>`;
       const form = $('form');
@@ -352,7 +379,11 @@
             return;
           }
         }
-        if (isRoster || item) Object.assign(fields,{id,version:item?.version || 0});
+        if (item) Object.assign(fields,{id,version:item.version});
+        else if (isRoster) {
+          if (!availablePlayers().some(m=>m.id===fields.id)) return;
+          fields.version = 0;
+        }
         return send('save', fields);
       };
       if (!dialog.open) dialog.showModal();
