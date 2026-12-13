@@ -35,6 +35,8 @@
   const plural = (n, one, few, many) =>
     n + ' ' + ((n%100>=11 && n%100<=14) ? many : n%10===1 ? one : n%10>=2 && n%10<=4 ? few : many);
   const players = n => plural(n, 'игрок', 'игрока', 'игроков');
+  const marsocId = '1581574326144991252';
+  const marsocSquads = ['1-е отделение', '2-е отделение', '3-е отделение'];
   const divisionLabels = {
     'MARSOC':'Основное подразделение', '4th AABn':'4-й амфибийный батальон', 'HMLA-267':'Вертолётная эскадрилья'
   };
@@ -254,25 +256,45 @@
         || compare(norm(x.a.squad),norm(y.a.squad)) || first(x,y,2) || compare(x.m.name,y.m.name));
       const blank = '<span class="ru-blank" aria-label="Не указано">—</span>';
       const text = v => v ? esc(v) : blank;
-      const rows = list.map(({m,a,rank,quals,position,priority},i) => {
+      const renderRows = group => group.map(({m,a,rank,quals,position,priority},i) => {
         const cells = [
           displayName(m.id), text(rank.split(' · ')[0]), text(a.platoon), text(a.squad), text(position),
           quals.length ? `<div class="ru-badges">${quals.map(badge).join('')}</div>` : blank
         ];
         if (editable) cells.push(action('edit','Редактировать',m.id,'ru-record-edit'));
-        const separate = i && norm(a.platoon)!==norm(list[i-1].a.platoon);
+        const separate = i && norm(a.platoon)!==norm(group[i-1].a.platoon);
         return `<tr class="${priority>=0?'ru-lead ':''}${separate?'ru-division':''}">${cells.map((v,j) => j
           ? `<td data-label="${columns[j]}">${v}</td>`
           : `<th scope="row">${v}</th>`).join('')}</tr>`;
       }).join('');
       const filtered = search.value.trim() || mine.getAttribute('aria-pressed')==='true';
+      let rows;
+      if (divisionId===marsocId) {
+        // Squad headers exist independently of membership. Keep older/custom assignments visible.
+        const groups = new Map(marsocSquads.map(name=>[norm(name),[]]));
+        const other = [];
+        for (const row of list) (groups.get(norm(row.a.squad)) || other).push(row);
+        const heading = (name,count,canAdd) => `<tr class="ru-squad"><th colspan="${columns.length}">
+          <div class="ru-squad-bar"><strong>${esc(name)}</strong>
+            <span>${count ? players(count) : 'Пока нет игроков'}</span>
+            ${canAdd && editable ? action('add-squad','+ Вписать',name,'ru-add-squad') : ''}
+          </div></th></tr>`;
+        rows = marsocSquads.map(name=>{
+          const group = groups.get(norm(name));
+          if (filtered && !group.length) return '';
+          return heading(name,group.length,true)+renderRows(group);
+        }).join('');
+        if (other.length) rows += heading('Другие назначения',other.length,false)+renderRows(other);
+      } else {
+        rows = renderRows(list);
+      }
       const title = filtered ? (search.value.trim() ? 'Совпадений нет' : 'У вас пока нет назначения') : 'В '+esc(unit)+' пока нет игроков';
       const help = filtered ? action('reset','Сбросить фильтры') :
         editable ? '<p>Нажмите «Вписать игрока», чтобы выбрать участника и проверить его данные из Discord.</p>'
                  : '<p>Здесь появятся игроки, которых командиры внесут в состав.</p>';
       return `<div class="ru-sheet">
         <table class="ru-table${editable?' ru-editable':''}" aria-label="Личный состав ${esc(unit)}">
-          <thead><tr>${columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
+          <thead${divisionId===marsocId && !list.length ? ' hidden' : ''}><tr>${columns.map(c=>`<th scope="col">${c}</th>`).join('')}</tr></thead>
           <tbody>${rows || `<tr><td class="ru-table-empty" colspan="${columns.length}"><strong>${title}</strong>${help}</td></tr>`}</tbody>
         </table>
       </div>`;
@@ -325,7 +347,7 @@
     const area = (label,name,value,len,rows) => `<label>${label}
       <textarea name="${name}" rows="${rows}" maxlength="${len}" required>${esc(value)}</textarea>
       <span class="ru-length">${value?.length||0} / ${len}</span></label>`;
-    function editDialog(id='', remove=false) {
+    function editDialog(id='', remove=false, squad='') {
       if (!data || busy) return;
       const item = isRoster ? assignments.get(id) : (isAwards ? data.awards : data.reports).find(r=>r.id===id);
       const member = members.get(isRoster ? id : item?.memberId);
@@ -340,7 +362,7 @@
             esc(medals.get(item.medalId)?.name)+' · '+esc(moment(item.date)) : 'Отчёт больше не будет виден игрокам.'}</p>`;
         submit = isRoster ? 'Выписать' : 'Удалить';
       } else if (isRoster) {
-        title = item ? 'Редактировать назначение' : 'Вписать игрока';
+        title = item ? 'Редактировать назначение' : squad ? 'Вписать в '+squad : 'Вписать игрока';
         submit = item ? 'Сохранить' : 'Вписать';
         const candidates = item ? [] : availablePlayers();
         if (!item && !candidates.length) {
@@ -415,8 +437,9 @@
           const sameUnit = data.assignments.filter(a=>a.divisionId===el.divisionId.value);
           const numbers = [1,2,3,4,5,6,7,8,9];
           $('#ru-platoons').innerHTML = list([...sameUnit,...numbers.map(n=>({platoon:n+'-й взвод'}))],'platoon');
+          const names = el.divisionId.value===marsocId ? marsocSquads : numbers.map(n=>n+'-е отделение');
           $('#ru-squads').innerHTML = list([...sameUnit.filter(a=>norm(a.platoon)===norm(el.platoon.value)),
-            ...numbers.map(n=>({squad:n+'-е отделение'}))],'squad');
+            ...names.map(name=>({squad:name}))],'squad');
         };
         function fill(person, saved) {
           $('.ru-assign').hidden = !person;
@@ -425,12 +448,12 @@
             return;
           }
           const source = saved || person;
-          el.divisionId.value = source.divisionId || divisionId;
+          el.divisionId.value = squad ? marsocId : source.divisionId || divisionId;
           el.rankId.value = source.rankId || '';
           el.positionId.value = source.positionId || '';
           if (!item || saved) {
             el.platoon.value = saved?.platoon || '';
-            el.squad.value = saved?.squad || '';
+            el.squad.value = saved?.squad || squad;
           }
           for (const box of boxes) box.checked = source.qualificationIds.includes(box.value);
           suggest();
@@ -446,7 +469,10 @@
               </div>`).join('')}</div>
             </details>` : '<strong>Результаты тестов</strong><p>У игрока пока нет сохранённых попыток.</p>';
         }
-        el.divisionId.onchange = suggest;
+        el.divisionId.onchange = () => {
+          if (squad && el.divisionId.value!==marsocId && el.squad.value===squad) el.squad.value = '';
+          suggest();
+        };
         el.platoon.oninput = suggest;
         for (const box of boxes) box.onchange = validate;
         if (item) {
@@ -514,6 +540,9 @@
         case 'cancel': dialog.close(); break;
         case 'remove': editDialog(key,true); break;
         case 'edit': editDialog(key); break;
+        case 'add-squad':
+          if (isRoster && divisionId===marsocId && marsocSquads.includes(key)) editDialog('',false,key);
+          break;
         case 'add': editDialog(); break;
       }
     },{signal});

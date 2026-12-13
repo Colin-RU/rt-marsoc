@@ -211,3 +211,19 @@
   .ru-roster .ru-form .ru-results { padding:12px }
   .ru-roster .ru-table [data-label="Допуски"] { grid-column:1/-1 }
 }
+
+/* MARSOC squad headers stay in the table when the last player leaves. */
+.ru-roster .ru-table .ru-squad th { padding:0; background:#edf0f4; box-shadow:inset 4px 0 #314867 }
+.ru-roster .ru-table .ru-squad-bar { display:flex; align-items:center; gap:16px; padding:13px 18px; min-height:64px }
+.ru-roster .ru-squad-bar strong { font:600 22px/1.2 var(--cond); color:#182334 }
+.ru-roster .ru-squad-bar span { font:400 14px/1.4 var(--body); color:#515967 }
+.ru-roster .ru-squad-bar .ru-add-squad { margin-left:auto; background:white; padding:8px 14px; min-height:38px; white-space:nowrap }
+.ru-roster .ru-squad-bar .ru-add-squad:hover { background:#1b222d }
+@media (max-width:1000px) {
+  .ru-roster .ru-table tbody tr.ru-squad { display:block; padding:0 }
+  .ru-roster .ru-table .ru-squad th { display:block }
+  .ru-roster .ru-table .ru-squad-bar { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; padding:12px 14px }
+  .ru-roster .ru-squad-bar strong { font-size:19px }
+  .ru-roster .ru-squad-bar span { grid-column:1; font-size:13px }
+  .ru-roster .ru-squad-bar .ru-add-squad { grid-column:2; grid-row:1/3; min-height:44px; padding:8px 11px }
+}
