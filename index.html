@@ -138,7 +138,8 @@
  <fieldset id="fields">
   <button type="button" class="join-code" data-enter-code>Уже в RT? <strong>Ввести код <svg aria-hidden="true"><use href="#arrow"/></svg></strong></button>
   <p>Сначала <a href="https://discord.gg/Msqqs2XNNJ" target="_blank" rel="noopener">вступите в Discord RT</a>, примите правила и разрешите личные сообщения. Заполните анкету и запросите код для проверки Discord ID. Решение о приёме принимает <strong>RT Team</strong>.</p>
-  <label>Игровой ник<input name="nick" required minlength="2" maxlength="40" placeholder="Например, Alex Reed" autocomplete="nickname"></label>
+  <label>Игровой ник<input name="nick" required minlength="2" maxlength="32" placeholder="Например, Alex Reed" autocomplete="nickname" aria-describedby="nickHint"></label>
+  <small id="nickHint">От 2 до 32 символов. После одобрения этот ник появится у вас на сервере RT в Discord.</small>
   <label>Ваш Discord ID<input name="uid" required pattern="[1-9][0-9]{16,19}" inputmode="numeric" maxlength="20" placeholder="17–20 цифр" autocomplete="off"></label>
   <details><summary>Где найти Discord ID?</summary><p>В Discord откройте «Настройки пользователя» → «Расширенные» и включите режим разработчика. В меню своего профиля выберите «Копировать ID пользователя».</p></details>
   <div class="pair"><label>Опыт в Arma 3<select name="experience" required><option value="">Выберите опыт</option><option>Впервые в игре</option><option>До 100 часов</option><option>100–500 часов</option><option>Более 500 часов</option></select></label>
