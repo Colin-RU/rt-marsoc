@@ -54,7 +54,12 @@ async function member(discord:any,id:string){
   throw new Failure(503,'discord')
  })
  expect(m?.user?.id===id&&!m.user.bot&&!m.pending,400,'membership')
- expect(!m.roles.some((r:string)=>['1247656799436537895','1300239324310143088','1581379884482306079','1247656799436537892','1302072054706606214','1247656799436537893'].includes(r)),409,'member')
+ expect(!m.roles.some((r:string)=>['1247656799436537895','1247656799436537892','1302072054706606214','1247656799436537893'].includes(r)),409,'member')
+ // A legacy player role alone is not proof of approval for this Discord membership.
+ expect(typeof m.joined_at==='string'&&Number.isFinite(Date.parse(m.joined_at)),503,'discord')
+ const approved=await sql`select 1 from private.rt_admissions
+   where uid=${id} and approved_at>=${m.joined_at}::timestamptz limit 1`
+ expect(!approved.length,409,'member')
 }
 const uidPattern=/^[1-9][0-9]{16,19}$/
 const proofPattern=/^[a-f0-9-]{36}$/

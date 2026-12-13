@@ -1,3 +1,4 @@
+import {createUnitService} from './unit.ts'
 import postgres from 'npm:postgres@3.4.7'
 const sql=postgres(Deno.env.get("SUPABASE_DB_URL")!, {prepare:false,max:3,idle_timeout:6,connect_timeout:8,onnotice:()=>{}})
 const digest=async(s:string)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(b=>b.toString(16).padStart(2,'0')).join('')
@@ -53,15 +54,14 @@ const bucket='rt-community'
 const storage=createClient(Deno.env.get('SUPABASE_URL')!,Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,{auth:{persistSession:false,autoRefreshToken:false}}).storage.from(bucket)
 const channel='1249669072753393716'
 const staffIDs=['1247656799436537892','1302072054706606214','1247656799436537893']
-const players=['1300239324310143088','1581379884482306079']
+const unit=createUnitService({sql,discordClient,limit,digest,expect,guild,staffIDs})
 const mimes:Record<string,string>={'image/png':'png','image/jpeg':'jpg','image/webp':'webp','video/mp4':'mp4','video/webm':'webm'}
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 const size=1024*1024
 async function membership(api:any,uid:string) {
  const m=await api('/guilds/'+guild+'/members/'+uid).catch((e:any)=>{throw new Failure(e.status===404?403:503,e.status===404?'membership':'discord')})
  expect(m?.user?.id===uid&&!m.user.bot&&!m.pending&&Array.isArray(m.roles),403,'membership')
- const staff=staffIDs.some(x=>m.roles.includes(x))
- return {uid,staff,canUpload:staff||players.some(x=>m.roles.includes(x))}
+ return {...await unit.access(m),canUpload:true}
 }
 async function login(r:Request,data:any){
  const uid=data.uid
@@ -237,6 +237,7 @@ async function sync(){
  const rows=await sql`select id from private.media where status<>'uploading' and
    (notice_state is distinct from status or (not purged and status in ('deleted','rejected'))) order by created_at limit 12`
  let errors=0
+ try{await unit.flush(api)}catch{errors++}
  for(const row of rows){try{await reconcile(row.id,api)}catch{errors++}}
  return out({ok:errors===0,checked:rows.length,errors},errors?503:200)
 }
@@ -262,10 +263,12 @@ async function serve(r:Request){
    notify(id)
    return out({ok:true,id})
   }
-  expect(r.headers.get('content-type')?.split(';')[0]==='application/json'&&Number(r.headers.get('content-length')||99999)<3000)
+  expect(r.headers.get('content-type')?.split(';')[0]==='application/json'&&Number(r.headers.get('content-length')||99999)<26000)
   const data=await r.json().catch(()=>null)
   expect(data&&typeof data.action==='string')
   const action=data.action
+  if(action==='unit')return out(await unit.handle(await session(r,false),data))
+  expect(Number(r.headers.get('content-length'))<3000)
   if(action==='public'){
    const offset=data.offset??0
    expect(Number.isInteger(offset)&&offset>=0&&offset<=100000)
