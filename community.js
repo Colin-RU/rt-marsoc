@@ -378,7 +378,7 @@
        <p class="cm-note">Фото JPEG, PNG, WebP до 8 МиБ<br>Видео MP4, WebM до 24 МиБ</p>
       </div>
       <div class="cm-data">
-       <label>Название <span id="cm-count">0 / 80</span><input name="title" minlength="2" maxlength="80" placeholder="Например, вечерняя тренировка" required></label>
+       <label>Название <span id="cm-count">0 / 80</span><input name="title" minlength="2" maxlength="80" placeholder="Например, возвращение на базу" required></label>
        <p>После одобрения RT Team материал станет общедоступным на сайте. Проверьте кадр, звук и метаданные файла. Уберите личные данные и приватную переписку.</p>
        <label class="agree"><input type="checkbox" required><span>У меня есть право опубликовать этот материал. Я согласен на его размещение в открытой галерее.</span></label>
        <button class="btn red" type="submit">Отправить на проверку${icon('arrow')}</button>

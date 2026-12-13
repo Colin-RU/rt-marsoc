@@ -4,7 +4,7 @@ const icon=(name,cls='')=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const pad=n=>String(n).padStart(2,'0');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-let guide=[],training=[];
+let guide=[];
 let slide=0;
 const captions={hero:'Ночные учения морской пехоты США',coast:'Морские пехотинцы на побережье',team:'Учения Raven, Нэшвилл',hangar:'Совместные занятия в ангаре',training:'Учения в Южной Корее',climb:'Marine Raiders на морских учениях',dive:'Учения Caribbean Coastal Warrior',jump:'Учения в Филиппинском море',swim:'Центр подготовки Marine Raiders',course:'Занятия на базе Кэмп-Хансен'};
 const scenes=['hero','coast','team','jump'];
@@ -220,10 +220,19 @@ form.onsubmit=async e=>{
 const reading=$('#reading');
 const get=k=>{try{return localStorage.getItem('rt-v1-'+k)}catch{return null}};
 const put=(k,v)=>{try{localStorage.setItem('rt-v1-'+k,v)}catch{}};
-function checklist(obj){
- return '<div class="exercise"><h3>Проверка готовности</h3>'+obj.check.map((t,i)=>'<label class="check"><input type="checkbox" data-mark="'+obj.id+'-'+i+'" '+(get(obj.id+'-'+i)==='1'?'checked':'')+'><span>'+esc(t)+'</span></label>').join('')+'</div>'
-}
 function partId(s,i){return s.part||i+1}
+const courseBlocks=[
+ {title:'Общая информация',ids:['unit-info','lore']},
+ {title:'Курс боевой подготовки',ids:['reports','movement','cqb','transport','acre']}
+];
+const oldChapters={'force-recon':'unit-info',marsoc:'unit-info',team:'unit-info',tasks:'lore',comms:'reports',
+ 'entry-course':'movement','advanced-course':'movement',formations:'movement'};
+const courseTitle=id=>courseBlocks.find(block=>block.ids.includes(id))?.title||'Материалы RT';
+function sectionTest(obj,section){
+ if(!section.testId)return '';
+ const part=examGroups.find(item=>item.id===obj.id)?.parts.find(item=>item.id===section.testId);
+ return part?'<div class="sectionTest"><span class="label">Подтест</span>'+examRow(part)+'</div>':''
+}
 function lesson(obj){
  const para=t=>(t||'').split(/\n\n+/).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('');
  const rows=(s)=>{
@@ -245,39 +254,10 @@ function lesson(obj){
   const lines=obj.id==='comms'&&s.title.includes('Alpha');
   return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
  };
- return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+'</section>').join('')+
+ return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+sectionTest(obj,s)+'</section>').join('')+
  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'+testLink(obj)
 }
-function stages(obj){
- let time=0;
- return '<div class="timer"><div><strong id="clock">00:00</strong><span id="phase">Готовы к старту</span></div><button class="btn red" id="run">Старт</button><button class="reset">Сбросить</button></div>'+obj.stages.map(s=>{
- const start=time;time+=s.minutes;
- return '<section class="lesson stage" data-end="'+time+'"><time>'+pad(start)+'–'+pad(time)+' мин</time><div><h3>'+esc(s.title)+'</h3><p>'+esc(s.text)+'</p></div></section>'
- }).join('')+checklist(obj)
-}
-let ticking;
-function prepareTimer(obj){
- const stages=$$('.stage'),timer=$('.timer'),btn=$('#run'),max=obj.duration*60;
- let total=0,start=0;
- function pause(){
-  clearInterval(ticking);ticking=null;timer.classList.remove('running');
-  if(start){total+=(Date.now()-start)/1000;start=0}
- }
- function draw(){
-  const elapsed=Math.min(max,Math.floor(total+(start?(Date.now()-start)/1000:0)));
-  const current=stages.findIndex(el=>Number(el.dataset.end)*60>elapsed);
-  stages.forEach((s,i)=>s.classList.toggle('current',i===current&&(start>0||elapsed>0)));
-  $('#clock').textContent=pad(Math.floor(elapsed/60))+':'+pad(elapsed%60);
-  $('#phase').textContent=current===-1?'Занятие завершено':obj.stages[current].title;
-  if(current===-1){pause();total=0;btn.textContent='Повторить'}
- }
- btn.onclick=()=>{
-  if(start){pause();btn.textContent='Продолжить';draw();return}
-  start=Date.now();timer.classList.add('running');btn.textContent='Пауза';draw();ticking=setInterval(draw,400)
- };
- $('.reset').onclick=()=>{pause();total=0;draw();btn.textContent='Старт';$('#phase').textContent='Готовы к старту'}
-}
-const readingTabs=[['guide','Методичка'],['training','Тренировки'],['tests','Тесты']];
+const readingTabs=[['guide','Методичка'],['tests','Тесты']];
 function drawTabs(mode){
  return '<div class="readtabs" aria-label="Разделы подготовки">'+readingTabs.map(([k,label])=>'<a href="#'+k+'" '+(mode===k?'aria-current="page"':'')+'>'+label+'</a>').join('')+'</div>'
 }
@@ -287,32 +267,32 @@ function chapterLinks(obj){
   '<li><a href="#guide/'+obj.id+'/'+partId(s,i)+'">'+esc(s.title)+'</a></li>'
  ).join('')+'</ol></details>'
 }
-function indexEntry(v,i,list,mode,n){
- const heading=mode==='guide'&&v.source!==list[i-1]?.source?
-  '<div class="bookSource">'+esc(v.source)+'</div>':'';
- return heading+'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#'+mode+'/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>'
+function indexEntry(v,i,list,n){
+ const title=courseTitle(v.id);
+ const heading=!i||title!==courseTitle(list[i-1].id)?'<div class="bookSource">'+title+'</div>':'';
+ return heading+'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#guide/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>'
 }
-function book(mode,id){
- const plan=mode==='training',list=plan?training:guide;
- const n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
- const chapterTitle=plan?'Тренировки':'Методичка';
- const label=plan?'Занятие':'Раздел';
+function book(id){
+ const list=guide,n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
  document.title=obj.title+' | RT MARSOC';
- reading.innerHTML='<div class="bookCover '+(plan?'plans':'')+'"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>'+chapterTitle+'</h1><p>'+
- (plan?'Дополнительные занятия в Arma 3. Выберите план и запустите таймер. Программы из документов открываются в методичке.':'Материалы RT по главам. Примеры для Arma 3 по учебнику Ranger отмечены отдельно. В конце каждой главы есть ссылка на тест.')+'</p>'+drawTabs(mode)+'</div></div>'+
- '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">'+(plan?'Планы занятий':'Содержание')+'</strong><small id="score"></small></div><progress id="progress" max="'+list.length+'" aria-label="Прогресс"></progress><label>'+icon('search')+'<input type="search" aria-label="Поиск по разделам" id="searchBox" placeholder="Поиск по '+(plan?'занятиям':'главам')+'"></label><div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,mode,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p><button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#'+(plan?'guide/entry-course':'training')+'">'+(plan?'К программе курса':'Перейти к тренировкам')+icon('arrow')+'</a></aside>'+
- '<article tabindex="-1"><div class="kicker">'+label+' '+pad(n+1)+' <b></b> '+(plan?(obj.duration+' мин'):esc(obj.source))+'</div><h2>'+esc(obj.title)+'</h2>'+
- (plan?'<p style="margin-top:14px;font-weight:600">'+esc(obj.players)+'</p>':'')+
- (obj.id==='comms'?'<a class="textlink sublesson" href="#guide/acre">Как настроить AN/PRC-152 в ACRE2 '+icon('arrow')+'</a>':'')+
- (obj.id==='acre'?'<a class="textlink sublesson" href="#guide/comms">К главе о радиообмене '+icon('arrow')+'</a>':'')+
- (plan?'':chapterLinks(obj))+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+
- (plan?stages(obj):lesson(obj))+
- (obj.id==='acre'?'<a class="textlink" href="#training/radio-lab">Практика связи в паре '+icon('arrow')+'</a>':'')+
- '<div class="line">'+(n?'<a class="textlink" href="#'+mode+'/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
- '<a class="btn red" href="#'+(next?mode+'/'+next.id:plan?'guide':'training')+'">'+(next?(plan?'Следующее занятие':'Следующая глава'):plan?'К методичке':'К тренировкам')+icon('arrow')+'</a></div></article></div>';
- window.renderLessonImages(obj,plan);
+ const jump=courseBlocks.map(block=>list.find(item=>item.id===block.ids[0])).filter(Boolean)
+  .map(first=>'<a href="#guide/'+first.id+'">'+courseTitle(first.id)+icon('arrow')+'</a>').join('');
+ reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
+  ' На главную</a><h1>Методичка</h1><p>Выберите главу и изучите материал. Ссылки на подтесты находятся под соответствующими темами, а основной тест — в конце главы.</p>'+drawTabs('guide')+'</div></div>'+
+  '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">Содержание</strong><small id="score"></small></div>'+
+  '<progress id="progress" max="'+list.length+'" aria-label="Прочитано глав"></progress>'+
+  '<div class="courseJump">'+jump+'</div>'+
+  '<label>'+icon('search')+'<input type="search" aria-label="Поиск по главам" id="searchBox" placeholder="Поиск по главам"></label>'+
+  '<div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p>'+
+  '<button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#tests">Все тесты'+icon('arrow')+'</a></aside>'+
+  '<article tabindex="-1"><div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
+  (obj.id==='lore'?loreLink():'')+
+  chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+lesson(obj)+
+  '<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
+  '<a class="btn red" href="#'+(next?'guide/'+next.id:'tests')+'">'+(next?'Следующая глава':'Все тесты')+icon('arrow')+'</a></div></article></div>';
+ window.renderLessonImages(obj);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
- const isDone=v=>plan?v.check.every((_,i)=>get(v.id+'-'+i)==='1'):get('read-'+v.id)==='1';
+ const isDone=v=>get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
   $('#progress').value=done;$('#score').textContent=done+' из '+list.length;
@@ -328,7 +308,7 @@ function book(mode,id){
   const q=search.value.toLowerCase().trim().replaceAll('ё','е');
   expand(Boolean(q));
   links.forEach((a,i)=>{
-   const v=list[i],txt=[v.title,v.source,v.lead,...(plan?v.stages:v.sections).flatMap(s=>[s.title,s.text,...(s.items||[])]),...(v.check||[])].join(' ').toLowerCase().replaceAll('ё','е');
+   const v=list[i],txt=[courseTitle(v.id),v.title,v.source,v.lead,...v.sections.flatMap(s=>[s.title,s.text,...(s.items||[])])].join(' ').toLowerCase().replaceAll('ё','е');
    a.hidden=!txt.includes(q)
   });
   $$('#indexLinks .bookSource').forEach(label=>{
@@ -340,66 +320,155 @@ function book(mode,id){
  }
  search.oninput=filter;
  $$('.check input').forEach(el=>el.onchange=()=>{put(el.dataset.mark,el.checked?'1':'0');score()});
- if(plan)prepareTimer(obj);
  if(matchMedia('(min-width:731px)').matches)requestAnimationFrame(()=>{
   const listEl=$('.catalog'),a=links[n];if(listEl&&a.isConnected&&a.offsetTop+a.offsetHeight>listEl.clientHeight)listEl.scrollTop=a.offsetTop-listEl.clientHeight*.55
  })
 }
-function testScore(obj){
- const count=window.RT_TESTS[obj.id].length;
- const raw=get('quiz-'+obj.id+'-'+count);
- return raw===null?'':('Лучший результат — '+Number(raw)+' из '+count)
+let examGroups=[],examProgress={},examRevision=0;
+const quizSessions=new Map();
+const examPassed=exam=>examProgress[exam.id]?.passed===true;
+const examOpen=exam=>(exam.parts||[]).every(examPassed)&&
+ Array.isArray(window.RT_TESTS[exam.id])&&window.RT_TESTS[exam.id].length===exam.total&&exam.total>0;
+const examURL=exam=>'#tests/'+encodeURIComponent(exam.id);
+const examNeed=exam=>'Минимум '+Math.ceil(exam.total*4/5)+' из '+exam.total;
+const examSources=exam=>exam.guideIds||[];
+function guideExams(id){
+ return examGroups.flatMap(group=>{
+  const parts=group.parts.filter(part=>examSources(part).includes(id));
+  return parts.length?parts:examSources(group).includes(id)?[group]:[]
+ })
 }
 function testLink(obj){
- const questions=window.RT_TESTS[obj.id],score=testScore(obj);
- return '<div class="testLink"><div><strong>Самопроверка по главе</strong><small>'+questions.length+' вопросов'+(score?' · '+score:'')+'</small></div>'+
- '<a class="btn red" href="#tests/'+obj.id+'">Пройти тест '+icon('arrow')+'</a></div>'
+ const direct=examGroups.find(item=>item.id===obj.id);
+ const matches=direct?[direct]:guideExams(obj.id);
+ if(!matches.length)return '<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>';
+ return '<div class="testLink"><strong>'+(direct?'Основной тест':'Тесты по материалу главы')+'</strong>'+
+  matches.map(exam=>'<a class="examChapter" href="'+examURL(exam)+'"><span>'+esc(exam.title)+
+   '<small>'+(examOpen(exam)?examNeed(exam):'Сначала пройдите подтесты')+(examPassed(exam)?' · Сдано':'')+'</small></span>'+icon('arrow')+'</a>').join('')+'</div>'
 }
-function testCatalogue(){
- document.title='Тесты по главам | RT MARSOC';
- const entries=guide.map((item,k)=>{
-  const score=testScore(item),count=window.RT_TESTS[item.id].length;
-  return '<li><a href="#tests/'+item.id+'"><span class="testNo">'+pad(k+1)+'</span><span class="testName"><strong>'+esc(item.title)+'</strong><small>'+count+' вопросов'+(score?' · '+score:'')+'</small></span>'+icon('arrow')+'</a></li>'
- }).join('');
- reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+' На главную</a><h1>Тесты по главам</h1><p>Выберите тему. После каждого ответа вы увидите пояснение. Лучший балл хранится в браузере. После завершения теста результат будет доступен командованию.</p>'+drawTabs('tests')+'</div></div>'+
- '<div class="block catalogueTests"><ol>'+entries+'</ol></div>';
- window.scrollTo({top:0,behavior:'instant'})
+function loreLink(){
+ return '<a class="textlink loreLink" href="https://discord.com/channels/1247656799423824016/1535554193681817621/1581718502954242068" target="_blank" rel="noopener noreferrer">Лор кампании в Discord ↗</a>'
 }
-const quizSessions=new Map();
-async function submitQuiz(id,attempt){
+function examReading(exam,group=exam){
+ const ids=examSources(exam).length?examSources(exam):examSources(group);
+ const links=ids.map(id=>guide.find(ch=>ch.id===id)).filter(Boolean).map(ch=>{
+  const i=ch.sections?.findIndex(s=>s.testId===exam.id),section=ch.sections?.[i];
+  return '<a href="#guide/'+encodeURIComponent(ch.id)+(section?'/'+partId(section,i):'')+'">'+esc(section?.title||ch.title)+'</a>'
+ });
+ if(group.id==='lore')links.unshift(loreLink());
+ return links.length?'<div class="examReading"><strong>Материалы</strong>'+links.join('')+'</div>':''
+}
+function examBlocks(groups){
+ return courseBlocks.map(block=>{
+  const list=groups.filter(group=>block.ids.includes(group.id));
+  if(!list.length)return '';
+  return '<section class="examBlock"><h2>'+block.title+'<small>Сдано '+list.filter(examPassed).length+' из '+list.length+'</small></h2>'+
+   list.map(examCard).join('')+'</section>'
+ }).join('')
+}
+function examIntro(exam){
+ return exam.intro?'<details class="examIntro"><summary>Перед тестом</summary><p>'+esc(exam.intro)+'</p></details>':''
+}
+function roleStatus(group,result){
+ if(!group.roleName||!result?.passed)return '';
+ const name='«'+esc(group.roleName)+'»';
+ return result.role==='issued'?'Роль '+name+' выдана в Discord.':
+  result.role==='pending'?'Ожидается выдача роли '+name+' в Discord.':''
+}
+function examRow(exam,main=false){
+ const result=examProgress[exam.id],open=examOpen(exam),passed=examPassed(exam);
+ const missing=(exam.parts||[]).filter(part=>!examPassed(part));
+ const title=main?'Основной тест':esc(exam.title);
+ const note=missing.length?'Осталось сдать '+missing.length+' из '+exam.parts.length+' подтестов':
+  !open?'Обновите страницу для загрузки вопросов':result?'Лучший балл '+result.score+' из '+result.total:'';
+ const state=passed?'Сдано':!open?'Закрыт':result?'Повторить':'Начать';
+ const body='<span><strong>'+title+'</strong><small>'+examNeed(exam)+(note?' · '+note:'')+'</small></span>'+
+  '<span class="examAction">'+(passed?icon('tick'):'')+state+(open?icon('arrow'):'')+'</span>';
+ const classes='examRow'+(main?' examMain':'')+(passed?' passed':'');
+ return open?'<a class="'+classes+'" href="'+examURL(exam)+'" aria-label="'+state+' · '+esc(exam.title)+'">'+body+'</a>':
+  '<div class="'+classes+' closed">'+body+'</div>'
+}
+function examCard(group){
+ const parts=group.parts,completed=parts.filter(examPassed).length,role=roleStatus(group,examProgress[group.id]);
+ const label=parts.length?'Подтесты · сдано '+completed+' из '+parts.length:'Можно сразу пройти основной тест';
+ return '<article class="examGroup"><div class="examAbout"><span class="label">Тема '+pad(examGroups.indexOf(group)+1)+'</span>'+
+  '<h3>'+esc(group.title)+'</h3>'+examIntro(group)+examReading(group)+'</div>'+
+  '<div class="examList"><div class="examLabel">'+label+'</div>'+
+  parts.map(part=>examRow(part)).join('')+examRow(group,true)+
+  (group.roleName?'<p class="examRole">'+(role||'За сдачу основного теста — роль «'+esc(group.roleName)+'» в Discord.')+'</p>':'')+
+  '</div></article>'
+}
+function testCatalogue(keepScroll=false){
+ document.title='Тесты | RT MARSOC';
+ const parts=examGroups.flatMap(group=>group.parts);
+ const summary=(name,list)=>'<div><strong>'+name+'</strong><span>'+list.filter(examPassed).length+' из '+list.length+'</span>'+
+  '<progress aria-label="'+name+'" value="'+list.filter(examPassed).length+'" max="'+list.length+'"></progress></div>';
+ reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
+  ' На главную</a><h1>Тесты</h1><p>Для зачёта нужно не менее 80% верных ответов. Если в теме есть подтесты, сдайте каждый из них, чтобы открыть основной тест.</p>'+drawTabs('tests')+'</div></div>'+
+  '<div class="block examIndex" id="examIndex">'+(examGroups.length?
+  '<div class="examTotals">'+summary('Основные тесты',examGroups)+summary('Подтесты',parts)+'</div>'+
+  '<p class="examNotice">За основные тесты вы получаете роли в Discord. Решение о допусках принимает командир.</p>'+
+  examBlocks(examGroups):
+  '<p>Тесты обновляются. Методичка доступна. Обновите страницу через несколько минут.</p>')+'</div>';
+ if(!keepScroll)window.scrollTo({top:0,behavior:'instant'})
+}
+async function submitQuiz(exam,attempt){
  try{
   attempt.attemptId??=crypto.randomUUID();
-  const {ok,score,total}=await window.RTGallery.unitRequest('tests','submit',{
-   chapterId:id,answers:attempt.answers,attemptId:attempt.attemptId
+  const result=await window.RTGallery.unitRequest('tests','submit',{
+   chapterId:exam.id,answers:attempt.answers,attemptId:attempt.attemptId
   });
-  if(ok&&total===attempt.answers.length&&Number.isInteger(score)&&score>=0&&score<=total)return score
- }catch{/* Retry the same attempt if the server response was lost. */}
- return null
+  const {ok,score,total,passed,review,progress,tests}=result;
+  if(!ok||total!==attempt.answers.length||!Number.isInteger(score)||score<0||score>total||
+     typeof passed!=='boolean'||!Array.isArray(review)||review.length!==total||
+     !review.every((row,i)=>Array.isArray(row)&&Number.isInteger(row[0])&&row[0]>=0&&row[0]<attempt.questions[i][1].length)||
+     !tests||!progress||quizSessions.get(exam.id)!==attempt)return null;
+  examProgress=progress;window.RT_TESTS=tests;examRevision++;
+  if($('#examIndex'))testCatalogue(true);
+  else if($('#examClosed'))testPage(location.hash.split('/')[1]);
+  return result
+ }catch{return null}
 }
 function testPage(id){
- const n=guide.findIndex(obj=>obj.id===id);
- if(n<0){testCatalogue();return}
- const obj=guide[n],questions=window.RT_TESTS[id],count=questions.length;
- document.title='Тест · '+obj.title+' | RT MARSOC';
- reading.innerHTML='<div class="testpage block"><a class="textlink" href="#tests">'+icon('arrow','reverse')+' Все тесты</a>'+
- '<h1>'+esc(obj.title)+'</h1><p>Командование увидит последний и лучший результаты, дату прохождения и число попыток. Ответы видны только вам. Допуск выдаёт командир.</p>'+
- '<div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div>'+
- '<progress id="testProgress" max="'+count+'" aria-label="Пройдено вопросов"></progress>'+
- '<section class="exercise quiz" id="testBody" aria-live="polite"></section>'+
- '<div class="line testnav"><a id="lessonRef" href="#guide/'+id+'" class="textlink">К материалу главы</a><button type="button" class="btn red" id="nextTest"></button></div></div>';
- const box=$('#testBody'),next=$('#nextTest'),step=$('#stepTest'),progress=$('#testProgress'),reset=$('#resetTest');
+ // Published exam IDs take precedence over old links that used chapter IDs.
+ const direct=examGroups.flatMap(group=>[group,...group.parts]).find(item=>item.id===id);
+ const matches=direct?[direct]:guideExams(id);
+ if(!matches.length){testCatalogue();return}
+ const exam=matches[0],group=examGroups.find(item=>item===exam||item.parts.includes(exam));
+ const home='<a class="textlink" href="#tests">'+icon('arrow','reverse')+' Все тесты</a>';
+ if(matches.length>1||!examOpen(exam)){
+  const title=matches.length>1?'Тесты по главе':group.title;
+  document.title=title+' | RT MARSOC';
+  const related=examGroups.filter(g=>matches.some(e=>g===e||g.parts.includes(e)));
+  reading.innerHTML='<div class="block examIndex" id="examClosed">'+home+'<h1>'+esc(title)+'</h1><p>'+
+   (matches.length>1?'Выберите подходящий тест.':'Чтобы открыть основной тест, сдайте каждый подтест минимум на 80%.')+
+   '</p>'+examBlocks(related)+'</div>';
+  window.scrollTo({top:0,behavior:'instant'});return
+ }
+ id=exam.id;
+ const main=exam===group,count=exam.total;
+ document.title='Тест · '+exam.title+' | RT MARSOC';
+ reading.innerHTML='<div class="testpage block">'+home+
+  '<div class="examLabel">'+(main?'Основной тест':'Подтест · '+esc(group.title))+' · '+examNeed(exam)+'</div>'+
+  '<h1>'+esc(exam.title)+'</h1>'+examIntro(exam)+examReading(exam,group)+
+  '<p class="examNotice">Командование увидит баллы, дату и число попыток. Разбор ответов увидите только вы после завершения теста. Допуск выдаёт командир.</p>'+
+  '<div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div>'+
+  '<progress id="testProgress" max="'+count+'" aria-label="Пройдено вопросов"></progress>'+
+  '<section class="exercise quiz" id="testBody" aria-live="polite"></section>'+
+  '<div class="line testnav"><button type="button" class="textlink" id="prevTest">Назад</button><button type="button" class="btn red" id="nextTest"></button></div></div>';
+ const box=$('#testBody'),next=$('#nextTest'),prev=$('#prevTest'),step=$('#stepTest'),progress=$('#testProgress'),reset=$('#resetTest');
  let state=quizSessions.get(id);
  function begin(){
-  state={i:0,answers:[]};quizSessions.set(id,state);show()
+  state={i:0,answers:[],questions:window.RT_TESTS[id]};quizSessions.set(id,state);show()
  }
  async function save(attempt){
   const status=$('#testSave'),retry=$('#retryTest');
   retry.hidden=true;
-  status.textContent='Сохраняем результат…';
-  const score=await (attempt.submission??=submitQuiz(id,attempt));
+  status.textContent='Проверяем ответы…';
+  const result=await (attempt.submission??=submitQuiz(exam,attempt));
   if(!status.isConnected||quizSessions.get(id)!==attempt)return;
-  if(score===null){
-   status.textContent='Не удалось подтвердить сохранение. Повторите отправку, прежде чем начинать новый тест.';
+  if(!result){
+   status.textContent='Не удалось получить результат. Повторите отправку, пока эта страница открыта.';
    retry.hidden=false;
    retry.onclick=()=>{
     if(retry.hidden||quizSessions.get(id)!==attempt)return;
@@ -407,64 +476,64 @@ function testPage(id){
    };
    return
   }
-  box.querySelector('h2').textContent='Верно '+score+' из '+count;
-  status.textContent='Результат сохранён и доступен командованию.'
+  const {score,passed,review}=result;
+  const again=group.parts.find(part=>!examPassed(part));
+  const onward=!main&&examPassed(exam)?again||(!examPassed(group)&&examOpen(group)?group:null):null;
+  const role=main&&passed?roleStatus(group,result):'';
+  const note=passed?'Результат сохранён.':examNeed(exam)+' для зачёта. Разберите ошибки и повторите тест.';
+  const mistakes=review.map(([yes,explain],i)=>{
+   const [q,options]=attempt.questions[i],answer=attempt.answers[i];
+   return answer===yes?'':'<div class="reviewAnswer"><strong>'+pad(i+1)+' · '+esc(q)+'</strong><p>Ваш ответ — '+esc(options[answer])+
+    '</p><p>Верный ответ — '+esc(options[yes])+'</p>'+(explain?'<p>'+esc(explain)+'</p>':'')+'</div>'
+  }).join('');
+  box.innerHTML='<h2 tabindex="-1">'+(passed?'Сдано':'Не сдано')+' · '+score+' из '+count+'</h2><p>'+note+'</p>'+
+   (role?'<p>'+role+'</p>':'')+(onward?'<a class="textlink" href="'+examURL(onward)+'">'+
+   (again?'Следующий подтест':'Основной тест')+' · '+esc(onward.title)+icon('arrow')+'</a>':'<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>')+mistakes;
+  next.hidden=false;next.textContent='Пройти ещё раз';next.onclick=begin
  }
  function show(){
-  const {i,answers}=state;
+  const {i,answers,questions}=state;
   progress.value=answers.length;
-  reset.hidden=i===count;
-  next.hidden=false;
+  reset.hidden=i===count;prev.hidden=!i||i===count;
+  next.hidden=i===count;
   if(i===count){
-   const correct=questions.filter((q,k)=>answers[k]===q[2]).length;
-   const key='quiz-'+id+'-'+count;
-   put(key,String(Math.max(correct,Number(get(key))||0)));
    step.textContent='Тест завершён';
-   box.innerHTML='<h2 tabindex="-1">Верно '+correct+' из '+count+'</h2>'+
-    '<p role="status" id="testSave"></p><button hidden type="button" class="textlink" id="retryTest">Повторить отправку</button>'+
-    '<p>'+(correct===count?'Все ответы верны.':'Разберите ошибки и повторите тест, когда будете готовы.')+'</p>'+
-    questions.map(([q,options,yes,explain],k)=>answers[k]===yes?'':'<div class="reviewAnswer"><strong>'+esc(q)+'</strong><p>Ваш ответ — '+esc(options[answers[k]])+'</p><p>Верный ответ — '+esc(options[yes])+'</p><p>'+esc(explain)+'</p></div>').join('')+
-    (guide[n+1]?'<a class="textlink" href="#guide/'+guide[n+1].id+'">Следующая глава '+icon('arrow')+'</a>':'<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>');
-   save(state);
-   next.textContent='Пройти ещё раз';next.onclick=begin
+   box.innerHTML='<h2 tabindex="-1" id="testSave"></h2><button hidden type="button" class="textlink" id="retryTest">Повторить отправку</button>';
+   save(state)
   }else{
-   const [q,options,yes,explain]=questions[i];
+   const [q,options]=questions[i];
    step.textContent='Вопрос '+(i+1)+' из '+count;
-   next.hidden=true;next.textContent=i===count-1?'Показать результат':'Следующий вопрос';
-   next.onclick=()=>{if(answers.length===i+1){state.i++;show()}};
-   box.innerHTML='<h2 tabindex="-1">'+esc(q)+'</h2>'+options.map((t,j)=>'<button type="button" class="answer"><i>'+pad(j+1)+'</i><span>'+esc(t)+'</span></button>').join('')+'<p id="explain"></p>';
+   next.disabled=answers[i]===undefined;
+   next.textContent=i===count-1?'Завершить тест':'Следующий вопрос';
+   prev.onclick=()=>{state.i--;show()};
+   next.onclick=()=>{if(answers[i]!==undefined){state.i++;show()}};
+   box.innerHTML='<h2 tabindex="-1">'+esc(q)+'</h2>'+options.map((t,j)=>'<button type="button" class="answer" aria-pressed="'+(answers[i]===j)+'"><i>'+pad(j+1)+'</i><span>'+esc(t)+'</span></button>').join('');
    const buttons=[...box.querySelectorAll('button')];
-   function feedback(j){
-    buttons.forEach(b=>b.disabled=true);
-    buttons[yes].classList.add('good');
-    if(j!==yes)buttons[j].classList.add('bad');
+   buttons.forEach((b,j)=>b.onclick=()=>{
+    answers[i]=j;
+    buttons.forEach((option,k)=>option.setAttribute('aria-pressed',String(j===k)));
     progress.value=answers.length;
-    $('#explain').textContent=(j===yes?'Верно. ':'Правильный ответ — '+options[yes]+'. ')+explain;
-    next.hidden=false
-   }
-   if(answers.length>i)feedback(answers[i]);
-   else buttons.forEach((b,j)=>b.onclick=()=>{
-    if(answers.length!==i)return;
-    answers.push(j);feedback(j);
-    next.focus({preventScroll:true});
-    if(next.getBoundingClientRect().bottom>innerHeight) next.scrollIntoView({block:'end',behavior:'instant'})
+    next.disabled=false
    })
   }
   box.querySelector('h2').focus({preventScroll:true});
-  window.scrollTo({top:0,behavior:'instant'})
+  if(i)box.scrollIntoView({block:'start',behavior:'instant'});
+  else window.scrollTo({top:0,behavior:'instant'})
  }
  reset.onclick=begin;
- if(state)show();else begin()
+ if(state&&state.questions.length===count)show();else begin()
 }
 let lastValidated=0;
 function showLibrary(data){
- if(!data||!Array.isArray(data.guide)||!data.tests||!data.images||!Array.isArray(data.training))return false;
- guide=data.guide;training=data.training;window.RT_TESTS=data.tests;window.RT_IMAGES=data.images;
+ if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.tests||!data.images)return false;
+ guide=data.guide;window.RT_TESTS=data.tests;window.RT_IMAGES=data.images;
+ examGroups=Array.isArray(data.examGroups)?data.examGroups:[];
+ examProgress=data.progress||{};
  lastValidated=Date.now();
  return true
 }
 const unitSections=['roster','awards','reports'];
-const studySections=['guide','training','tests'];
+const studySections=['guide','tests'];
 const currentSection=()=>location.hash.slice(1).split('/')[0];
 function restrictedPage(){return unitSections.includes(currentSection())||studySections.includes(currentSection())}
 function setMemberLinks(enabled){
@@ -480,10 +549,17 @@ function memberNotice(waiting){
 }
 async function recheckLibrary(force=false){
  if(!window.RTGallery||(!force&&(!lastValidated||Date.now()-lastValidated<120000)))return;
+ const revision=examRevision;
  const result=await window.RTGallery.loadLibrary();
+ if(revision!==examRevision)return;
  if(result){
   const first=!guide.length;
-  if(showLibrary(result)&&first&&studySections.includes(currentSection()))route();
+  const update=JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
+  if(showLibrary(result)){
+   if(first&&studySections.includes(currentSection()))route();
+   else if(update&&$('#examIndex'))testCatalogue(true);
+   else if(update&&$('#examClosed'))testPage(location.hash.split('/')[1])
+  }
   accessNotice.hidden=true
  }else if(!guide.length&&window.RTGallery.active())memberNotice(false)
 }
@@ -508,8 +584,9 @@ window.RTStudy=Object.freeze({
  lock(reason=''){
   window.RTUnit?.close();setMenu(false);
   for(const viewer of $$('dialog.lesson-viewer')){if(viewer.open)viewer.close();viewer.remove()}
-  lastValidated=0;guide=[];training=[];window.RT_TESTS={};window.RT_IMAGES={};
-  quizSessions.clear();clearInterval(ticking);reading.replaceChildren();accessNotice.hidden=true;
+  lastValidated=0;guide=[];window.RT_TESTS={};window.RT_IMAGES={};
+  quizSessions.clear();examGroups=[];examProgress={};examRevision++;
+  reading.replaceChildren();accessNotice.hidden=true;
   setMemberLinks(false);
   if(!checkingSession&&restrictedPage()){history.replaceState(null,'','#about');route()}
   if(reason){
@@ -521,12 +598,21 @@ window.RTStudy=Object.freeze({
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheckLibrary()});
 setInterval(()=>{if(!document.hidden)recheckLibrary()},120000);
+function courseHash(hash){
+ const [section,id]=hash.slice(1).split('/');
+ if(section==='training'){
+  const former={'first-session':'unit-info','radio-lab':'acre','cqb-lab':'cqb','field-lab':'movement','ambush-lab':'movement'};
+  return Object.hasOwn(former,id)?'#guide/'+former[id]:'#guide'
+ }
+ if(!studySections.includes(section)||!Object.hasOwn(oldChapters,id))return hash;
+ return '#'+section+'/'+oldChapters[id]
+}
 function route(){
  if(checkingSession)return;
  window.RTUnit?.close();setMenu(false);
  if(!window.RTGallery?.active())accessNotice.hidden=true;
- clearInterval(ticking);ticking=null;
- if(/^#guide\/force-recon(\/|$)/.test(location.hash))history.replaceState(null,'',location.hash.replace('force-recon','marsoc'));
+ const current=courseHash(location.hash);
+ if(current!==location.hash)history.replaceState(null,'',current);
  const [section,id,part]=location.hash.slice(1).split('/');
  const isBook=studySections.includes(section), isUnit=unitSections.includes(section);
  const isPrivate=isBook||isUnit;
@@ -563,7 +649,7 @@ function route(){
  }
  if(isBook){
   if(section==='tests'){testPage(id);return}
-  book(section,id);
+  book(id);
   if(scrollToChapter||id){
    requestAnimationFrame(()=>{
     if(!$('.study'))return;

@@ -1,8 +1,9 @@
 (() => {
   'use strict';
 
-  // The archival photographs illustrate the topic. Only the ACRE2 image shows the game.
+  // The archival photographs illustrate the topic. UI and signal frames are from Arma 3.
   const pictures = {
+    balikatan: ['Морпехи США и Филиппин на учениях Balikatan, Филиппины, 2016 год', 'Вид с борта во время совместных учений на Филиппинах'],
     start: ['Занятие в симуляторе VBS4. Ивакуни, 2025', 'Инструкторы и участники занятия за компьютерами в учебном классе'],
     team: ['Обсуждение задания с инструктором. Гавайи, 2025', 'Инструктор объясняет группе схему на доске'],
     comms: ['Занятие связистов. Кэмп-Пендлтон, 2025', 'Двое морских пехотинцев проверяют связь на открытой площадке'],
@@ -13,14 +14,11 @@
     field: ['Полевые учения. Виргиния, 2018', 'Морские пехотинцы идут по высокой траве у леса'],
     ambush: ['Сбор колонны перед выездом. Кэмп-Пендлтон, 2025', 'Участники учений у ряда машин на фоне холмов'],
     debrief: ['Разбор учений. Калифорния, 2026', 'Участники разбора просматривают записи в блокнотах'],
+    stopSignal: ['Стоп · Ctrl + Num 2', 'Сигнал «Стоп» в Arma 3'],
+    goSignal: ['Продолжить движение · Ctrl + Num 4', 'Сигнал «Продолжить движение» в Arma 3'],
     acre152: ['Игровой интерфейс AN/PRC-152 в ACRE2.',
       'Игровое окно AN/PRC-152 с подписями элементов управления и дисплеем над клавиатурой']
   };
-  const trainingImages = {
-    'first-session': 'start', 'radio-lab': 'comms', 'cqb-lab': 'cqb',
-    'field-lab': 'field', 'ambush-lab': 'ambush'
-  };
-
   function openViewer(opener, source, caption) {
     const viewer = document.createElement('dialog');
     viewer.className = 'lesson-viewer';
@@ -61,7 +59,7 @@
 
   function figure(key) {
     const [caption, alt] = pictures[key];
-    const ui = key === 'acre152';
+    const ui = ['acre152', 'stopSignal', 'goSignal'].includes(key);
     const wrap = document.createElement('figure');
     wrap.className = 'lesson-image' + (ui ? ' lesson-interface' : '');
     wrap.innerHTML = `
@@ -83,18 +81,32 @@
     return wrap;
   }
 
-  window.renderLessonImages = (obj, plan) => {
+  window.renderLessonImages = obj => {
     const article = document.querySelector('.study article');
     const summary = article?.querySelector('.summary');
     if (!summary || article.querySelector('.lesson-image')) return;
-    const key = plan ? trainingImages[obj.id] : (obj.image || obj.id);
-    if (!Object.hasOwn(pictures, key)) return;
-    summary.after(figure(key));
-    if (key === 'comms') {
-      const section = [...article.querySelectorAll('.lesson')].find(
-        el => el.querySelector('h3')?.textContent.includes('AN/PRC-152')
-      );
-      if (section) (plan ? section.querySelector('div') : section).append(figure('acre152'));
-    }
+    const key = obj.image || obj.id;
+    const known = id => Object.hasOwn(pictures, id) && window.RT_IMAGES?.[id];
+    if (known(key)) summary.after(figure(key));
+    const sections = [...article.querySelectorAll('.lesson')];
+    const hasInterface = obj.sections.some(s => s.image === 'acre152');
+    let interfaceAdded = key === 'acre152' || hasInterface;
+    sections.forEach((section, i) => {
+      const {image, title, signals} = obj.sections[i];
+      if (known(image) && image !== key) section.querySelector('h3').after(figure(image));
+      if (Array.isArray(signals)) {
+        const frames = signals.filter(known);
+        if (frames.length) {
+          const pair = document.createElement('div');
+          pair.className = 'lessonSignals';
+          pair.append(...frames.map(figure));
+          section.insertBefore(pair, section.querySelector('.sectionTest'));
+        }
+      }
+      if (!interfaceAdded && key === 'comms' && title.includes('AN/PRC-152') && known('acre152')) {
+        section.append(figure('acre152'));
+        interfaceAdded = true;
+      }
+    });
   };
 })();

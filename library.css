@@ -31,7 +31,15 @@
 .testpage{padding-top:25px}.testnav .btn{font-size:14px;padding-inline:14px;gap:10px}.study article h2{overflow-wrap:anywhere}.lesson li{overflow-wrap:anywhere}.lesson .dialogue li{padding:14px;margin-right:4%}.lesson .dialogue li:nth-child(even){margin-left:4%}
 }
 
-.bookSource{font:550 14px/1.35 var(--cond);letter-spacing:.085em;text-transform:uppercase;color:#962034;margin:24px 8px 8px}
+.bookSource{font:550 16px/1.35 var(--cond);letter-spacing:.05em;text-transform:uppercase;color:#962034;margin:24px 8px 8px}
+.courseJump{display:none}.lesson h3+.lesson-image{margin:18px 0}
+.lessonSignals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(10px,2vw,24px);max-width:560px;margin:20px auto}
+.lessonSignals .lesson-image{margin:0}.lessonSignals .lesson-image img{height:clamp(230px,70vw,351px);aspect-ratio:auto;object-fit:contain;object-position:center}
+.lessonSignals figcaption{justify-content:center;text-align:center;color:#28292c;font-weight:600}
+.lessonSignals figcaption strong{display:none}.lessonSignals .lesson-image svg{width:26px;height:26px;bottom:6px;right:6px;padding:4px}
+.sectionTest{margin-top:24px;background:#fff;border-left:3px solid var(--red)}
+.sectionTest>.label{display:block;color:#9e1422;padding:14px 16px 0;font-size:13px}
+.sectionTest .examRow{border-top:0;padding-top:6px}
 .chapterLinks{margin:20px 0 0;font-size:16px;border-block:1px solid var(--rule)}
 .chapterLinks summary{cursor:pointer;padding:12px 0;font-weight:600}
 .chapterLinks summary::marker,.chapterLinks li::marker{color:#a4141e}
@@ -42,7 +50,12 @@
 .flags{margin:18px 0 0}.flags div{display:grid;grid-template-columns:125px 1fr;gap:12px;line-height:1.55;border-top:1px solid var(--rule);padding:14px 0}
 .flags dd{margin:0;color:#393b3e}.flags dt{font-weight:600}.flags dt::before{content:"";display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:10px;background:var(--flag);box-shadow:inset 0 0 0 1px #14151825}
 .flags .flag-green{--flag:#247450}.flags .flag-yellow{--flag:#ecc232}.flags .flag-red{--flag:#c72736}.flags .flag-black{--flag:#1b1b1e}
-@media(max-width:730px){.catalog #indexLinks:not(.expanded) .bookSource{display:none}}
+@media(max-width:730px){
+ .catalog #indexLinks:not(.expanded) .bookSource{display:none}
+ .courseJump{display:block;margin-bottom:16px;background:white}
+ .catalog .courseJump a{font:550 15px/1.4 var(--cond);text-transform:uppercase;padding:12px}
+ .catalog .courseJump svg{color:#a4141e}
+}
 @media(max-width:550px){.flags div{display:block}.flags dd{margin:4px 0 0 21px}.rankrows dt,.rankrows dd{overflow-wrap:anywhere}}
 
 #memberAccess{font:600 15px/1.3 var(--cond);text-transform:uppercase;letter-spacing:.045em;min-height:44px}
@@ -50,14 +63,55 @@
 #retryStudy{text-decoration:underline;text-underline-offset:3px;margin-left:10px}
 .rangerNote{font:550 14px/1.4 var(--cond);letter-spacing:.065em;text-transform:uppercase;color:#962034;display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:9px}
 .rangerNote span{color:#54585e}
-.testLink{background:#191b1e;color:white;display:flex;align-items:center;justify-content:space-between;gap:18px 22px;flex-wrap:wrap;padding:24px;margin-top:22px}
-.testLink strong{font-size:18px;line-height:1.28}.testLink small{display:block;color:#dbdce0;margin-top:5px;font-size:15px}
-.testLink .btn{height:48px;gap:18px;padding-inline:20px}
-.catalogueTests{padding-block:46px 86px}.catalogueTests ol{padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 6%;list-style:none}
-.catalogueTests li{border-bottom:1px solid #c9c7c1}
-.catalogueTests a{height:100%;padding:23px 10px 24px;display:grid;grid-template-columns:36px 1fr 23px;align-items:center;gap:16px;text-decoration:none}
-.catalogueTests a:hover,.catalogueTests a:focus-visible{background:#e8e6e1}.catalogueTests a:hover svg{translate:3px}.catalogueTests svg{width:21px;color:#a4141e}
-.testNo{font:550 22px var(--cond);color:#ab1523}.testName strong{font-size:clamp(17px,1.42vw,22px);line-height:1.25;display:block}.testName small{font-size:14px;display:block;color:#56585a;margin-top:6px}
+.testLink{background:#191b1e;color:white;padding:22px 26px;margin-top:22px}
+.testLink>strong{display:block;font:600 19px var(--cond);text-transform:uppercase;padding-bottom:12px}
+.examChapter{display:flex;align-items:center;justify-content:space-between;gap:14px;border-top:1px solid #ffffff3b;text-decoration:none;padding:12px 0;font-weight:600}
+.examChapter:hover,.examChapter:focus-visible{color:#ffb1b8}.examChapter small{display:block;color:#dbdce0;font:400 14px/1.45 var(--body);margin-top:4px}
+.examIndex{max-width:1180px;padding-block:38px 86px;overflow-wrap:anywhere}
+.examIndex h1{font-size:clamp(32px,3.8vw,60px);margin:28px 0 16px}
+.examTotals,.examGroup{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:24px clamp(28px,5vw,86px)}
+.examTotals{grid-template-columns:repeat(2,minmax(0,1fr))}
+.examTotals div{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:6px 12px}
+.examTotals strong,.examTotals span{font:550 19px/1.25 var(--cond);text-transform:uppercase}
+.examTotals progress{grid-column:1/-1;width:100%;height:10px;accent-color:var(--red)}
+.examNotice,.examRole{font-size:15px;line-height:1.55;color:#51545a;margin:16px 0 24px}
+.examBlock>h2{display:flex;justify-content:space-between;align-items:center;gap:12px 24px;flex-wrap:wrap;font-size:clamp(24px,2.2vw,32px);line-height:1.24;letter-spacing:.01em;background:#191b1e;color:white;border-left:5px solid var(--red);margin-top:28px;padding:17px 22px}
+.examBlock>h2 small{font:500 15px/1.4 var(--cond);letter-spacing:.05em;color:#e3e3e3}
+.examGroup{max-width:none;padding:34px 0 38px}
+.examGroup+.examGroup{border-top:1px solid #a6a6a2}
+.examAbout .label{color:#a4141e}.examAbout h3{font-size:clamp(26px,2.2vw,34px);line-height:1.17;margin:10px 0 16px;letter-spacing:-.01em}
+.examLabel,.examIntro summary,.examReading strong{font:550 15px/1.45 var(--cond);letter-spacing:.04em;text-transform:uppercase}
+.examLabel{color:#575a61;margin:3px 0 12px}
+.examIntro{margin-block:14px 18px}.examIntro summary{cursor:pointer;color:#a4141e;padding-block:4px}
+.examIntro p{white-space:pre-line;font-size:16px;line-height:1.55;margin-top:8px;overflow-wrap:anywhere}
+.examReading{display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 16px;color:#53565a;font-size:15px;line-height:1.4}
+.examReading strong{width:100%}.examReading a{text-underline-offset:3px;text-decoration-color:#adaaa4;padding-block:3px}
+.examReading a:hover{color:#a4141e;text-decoration-color:currentColor}
+.examReading .loreLink{margin:0;font:inherit;letter-spacing:inherit;text-transform:none;text-decoration:underline;border:0}
+.examRow{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #d3d2cc;padding:14px 16px;text-decoration:none}
+.examRow strong,.examRow small{display:block}.examRow strong{font-size:17px;line-height:1.32}.examRow small{color:#55585d;font-size:14px;line-height:1.36;margin-top:5px}
+.examAction{display:flex;align-items:center;gap:8px;flex-shrink:0;font:550 15px/1.25 var(--cond);text-transform:uppercase;color:#ac1325}
+.examAction svg{width:17px}.examRow.passed .examAction{color:#1a684a}
+a.examRow:hover,a.examRow:focus-visible{background:#ebe9e3}
+.examMain{margin-top:4px;background:#1a1b1e;color:#fff;border-top:0;border-left:4px solid var(--red)}
+.examMain small{color:#dddfe3}.examMain .examAction{color:white}.examMain.passed{border-color:#2a9160}
+.examMain.passed .examAction{color:#a1e1ba}a.examMain:hover,a.examMain:focus-visible{background:#313235}
+.examRow.closed{background:#e8e7e2;border-left-color:#87898d;color:#404348}.closed .examAction,.closed small{color:#4b5057}
+.examRole{margin:12px 0 0;font-size:14px}
+.testpage>.examLabel{margin:26px 0 -18px;color:#a4141e}
+.testpage .quiz{scroll-margin-top:calc(var(--head) + 52px)}
+.testpage .answer[aria-pressed=true]{background:#373d49;border-color:#fff;box-shadow:inset 4px 0 #fff}
+.testpage .answer[aria-pressed=true] i{color:#fff}.testpage .answer{overflow-wrap:anywhere}
+.testpage .testnav .btn{margin-left:auto}.testpage .testnav .btn:disabled{background:#65686e;cursor:not-allowed}
+.testpage .quiz .textlink:hover{color:#ffb1b8}
+@media(max-width:780px){
+ .examIndex{padding-block:24px 56px}.examGroup{grid-template-columns:1fr;padding-block:24px}
+ .examTotals{gap:16px;grid-template-columns:1fr}.examTotals strong,.examTotals span{font-size:17px}
+ .examRow{padding:13px 10px}.examRow strong{font-size:16px}.examRow small{font-size:13px}
+ .examAction{gap:5px;font-size:14px}.examAction svg{width:15px}.examMain.passed .examAction svg:first-child{display:none}
+ .testLink{padding:18px}.testnav{gap:12px}
+}
+@media(max-width:430px){.examRow{align-items:flex-start;flex-direction:column;gap:7px}.testnav .btn{padding-inline:9px}}
 .testpage h1{font-size:clamp(32px,3.8vw,60px);margin:28px 0 22px;overflow-wrap:anywhere;line-height:1.1}
 .testpage .quiz h2{font:650 clamp(20px,2vw,26px)/1.32 var(--body);letter-spacing:-.02em;text-transform:none;outline:none}
 .testpage .reviewAnswer{margin-top:22px;padding-top:20px;border-top:1px solid #ffffff44;line-height:1.45}
@@ -66,7 +120,6 @@
 .testnav button{scroll-margin-bottom:24px}
 @media(min-width:921px) and (max-width:1340px){nav{gap:17px}nav a{font-size:14px}.discord span{display:none}.topbar{gap:12px}.actions{gap:16px}.actions .btn{padding-inline:18px;gap:16px}}
 @media(max-width:980px) and (min-width:921px){.actions .discord{display:none}}
-@media(max-width:780px){.catalogueTests ol{grid-template-columns:1fr}.catalogueTests{padding-block:16px 52px}.catalogueTests a{padding:18px 2px;gap:10px;grid-template-columns:30px 1fr 22px}.testLink{padding:20px}.testLink .btn{width:100%}}
 @media(max-width:510px){#memberAccess{font-size:13px}.actions{gap:11px}.actions .btn{padding-inline:12px}.testpage .label,.testpage .textlink{font-size:13px}.testpage .answer{padding:12px;gap:11px}}
 @media(max-width:380px){.actions .btn svg{display:none}.topbar{gap:5px}.brand{font-size:16px}.actions{gap:8px}.brand .patch{width:26px}.brand small{font-size:7px}.actions .btn{padding-inline:10px}}
 

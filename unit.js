@@ -205,7 +205,7 @@
       const empty = isAwards ? 'Наград пока нет.' : 'Пока нет отчётов.';
       feed.innerHTML = markup || `<div class="ru-empty">
         <strong>${filtered ? 'По этому запросу ничего не найдено.' : empty}</strong>
-        ${filtered ? action('reset','Сбросить фильтры') : isReports ? '<p>Расскажите, как прошла игра или тренировка.</p>' : ''}
+        ${filtered ? action('reset','Сбросить фильтры') : isReports ? '<p>Расскажите, как прошла игра.</p>' : ''}
       </div>`;
     }
     const displayName = (id,fallback) =>
