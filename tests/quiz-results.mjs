@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import {createHash,randomUUID} from 'node:crypto'
 
 globalThis.fetch=()=>{throw Error('Network disabled for this test')}
-const {recordQuiz,flushBadges,quizLibrary}=await import('../supabase/functions/gallery/quiz.ts')
+const {recordQuiz,flushBadges,quizLibrary,makeRound}=await import('../supabase/functions/gallery/quiz.ts')
 
 const guild='990000000000000001',alice='990000000000000002',bob='990000000000000003'
 const keep='990000000000000004',forged='990000000000000005'
@@ -44,6 +44,8 @@ function scenario(t){
   const sqlFor=transaction=>guard(async (parts,...values)=>{
     const q=parts.join('?').trim().replace(/\s+/g,' ')
     const [uid,id,roleId]=values
+    if(q.includes('extensions.hmac'))return [{k:uid}]
+    if(q.includes('pg_advisory_xact_lock')){assert.ok(transaction);return []}
     if(q==="select catalog from private.rt_exam_catalog where id='rt'")return [{catalog:structuredClone(exams)}]
     if(q.startsWith('select distinct on (q.chapter_id)')){
       assert.match(q,/where q.uid=\? and q.exam_version=2/)
@@ -55,11 +57,15 @@ function scenario(t){
         const b=badges.get(key(uid,row.chapter_id))
         best.set(row.chapter_id,{...row,role_status:b?.granted_at?'issued':b?'pending':'none'})
       }
-      return [...best.values()]
+      return [...best.values()].map(row=>{
+       const list=[...results.values()].filter(r=>r.uid===uid&&r.chapter_id===row.chapter_id)
+       const last=list.at(-1)
+       return {...row,round:list.length,retry:last.score<4&&!cfg.elapsed?new Date(Date.now()+1800000):null}
+      })
     }
     if(q.startsWith('insert into private.rt_quiz_results')){
       assert.ok(transaction)
-      assert.match(q,/on conflict\(uid,attempt_id\) do nothing returning score,total/)
+      assert.match(q,/clock_timestamp/)
       const [,attempt_id,chapter_id,title,score,total,submission_hash]=values
       if(results.has(key(uid,attempt_id)))return []
       results.set(key(uid,attempt_id),{uid,attempt_id,chapter_id,title,score,total,submission_hash,exam_version:2,completed_at:completed})
@@ -114,7 +120,8 @@ function scenario(t){
       const snapshot=[structuredClone(results),structuredClone(badges)]
       try{return await fn(sqlFor(true))}
       catch(e){
-        for(const [map,copy] of [[results,snapshot[0]],[badges,snapshot[1]]]){
+        // A read-only stale submission must not roll back an independent Discord delivery.
+        if(results.size!==snapshot[0].size) for(const [map,copy] of [[results,snapshot[0]],[badges,snapshot[1]]]){
           map.clear();for(const [k,v] of copy)map.set(k,v)
         }
         throw e
@@ -143,7 +150,17 @@ function scenario(t){
   const deps={guild,sql,expect,digest,discordClient:async()=>api,
     unit:{access:async m=>{access.push(m.user.id);if(cfg.deny)throw Error('Access revoked')}},
     limit:guard(async(k,n,sec)=>{assert.ok(['quiz:'+alice,'quiz:'+bob].includes(k));assert.equal(n,30);assert.equal(sec,60)})}
-  const submit=(data=input(),uid=alice,operation='submit')=>recordQuiz(deps,{uid},{operation,data})
+  const submit=async(data=input(),uid=alice,operation='submit')=>{
+    const rounds=[...results.values()].filter(r=>r.uid===uid&&r.chapter_id===data.chapterId)
+    const n=rounds.findIndex(r=>r.attempt_id===data.attemptId)
+    const deck=await makeRound(lesson(data.chapterId),uid,n<0?rounds.length:n)
+    const answers=Array.isArray(data.answers)&&data.answers.length===5 ?
+      deck.questions.map(([prompt,opts])=>{
+        const i=Number(prompt[1]),a=data.answers[i]
+        return typeof a==='number'?opts.indexOf(bank[i][1][a]):a
+      }):data.answers
+    return recordQuiz(deps,{uid},{operation,data:{...data,answers,roundToken:data.roundToken??deck.token}})
+  }
   const flush=()=>flushBadges(deps)
   const library=(uid=alice)=>quizLibrary(sql,uid)
   return {cfg,mark,results,badges,requests,writes,members,access,submit,flush,library,advance,warn}
@@ -164,8 +181,8 @@ test('Failed result and successful part cannot request a role, including forged 
   const s=scenario(t),a=input({answers:fail})
   const failed=await s.submit(a)
   assert.equal(failed.score,3);assert.equal(failed.passed,false);assert.equal(failed.role,'none')
-  await assert.rejects(s.submit({...a,answers:pass}),/409 invalid/)
-  await assert.rejects(s.submit({...a,chapterId:'unit-info'}),/409 invalid/)
+  await assert.rejects(s.submit({...a,answers:pass}),/409 stale/)
+  await assert.rejects(s.submit({...a,chapterId:'unit-info'}),/409 stale/)
   const part=await s.submit(input({chapterId:'reports-a'}))
   assert.equal(part.passed,true);assert.equal(part.role,'none')
   assert.equal((await s.library()).tests.reports.length,5)
@@ -183,14 +200,15 @@ test('Server chooses its badge and authenticated member, adds exactly one role a
   assert.ok(!JSON.stringify(r).includes(badgeId))
   const [row]=s.results.values(),[job]=s.badges.values()
   assert.equal(row.uid,alice);assert.equal(row.title,'Title lore');assert.equal(row.score,4)
-  assert.equal(row.submission_hash,await digest(JSON.stringify(['lore',pass])))
+  const deck=await makeRound(lesson('lore'),alice,0)
+  assert.equal(row.submission_hash,await digest(JSON.stringify(['lore',deck.questions.map(([p,opts])=>opts.indexOf(bank[+p[1]][1][pass[+p[1]]])),deck.token])))
   assert.equal(job.uid,alice);assert.equal(job.role_id,badgeId);assert.equal(job.attempt_id,a.attemptId)
   assert.ok(job.granted_at);assert.deepEqual(s.access,[alice])
   assert.deepEqual(s.requests,[['GET',memberPath(alice)],['GET',base+'/roles'],['PUT',target(alice)]])
   assert.deepEqual(s.members[alice].roles,[keep,forged,badgeId])
   assert.deepEqual(s.members[bob].roles,[keep])
   assert.equal((await s.submit(a)).role,'issued')
-  await assert.rejects(s.submit({...a,answers:[0,1,2,1,1]}),/409 invalid/) // same score, other answers
+  await assert.rejects(s.submit({...a,answers:[0,1,2,1,1]}),/409 stale/) // same score, other answers
   assert.equal((await s.submit(input())).role,'issued')
   const worse=await s.submit(input({answers:fail}))
   assert.equal(worse.progress.lore.role,'issued')
@@ -201,10 +219,11 @@ test('Server chooses its badge and authenticated member, adds exactly one role a
   assert.equal(s.badges.size,2)
 })
 
-test('Concurrent identical submissions and independent successful retakes share one badge claim',async t=>{
+test('Concurrent identical submissions share one badge claim and a reused round cannot be resubmitted',async t=>{
   const s=scenario(t),a=input()
-  await Promise.all([s.submit(a),s.submit(a),s.submit(input())])
-  assert.equal(s.results.size,2);assert.equal(s.badges.size,1)
+  const batch=await Promise.allSettled([s.submit(a),s.submit(a),s.submit(input())])
+  assert.equal(batch.filter(r=>r.status==='rejected').length,1)
+  assert.equal(s.results.size,1);assert.equal(s.badges.size,1)
   assert.deepEqual(s.writes,[target(alice)])
   assert.equal((await s.library()).progress.lore.role,'issued')
 })
@@ -301,4 +320,20 @@ test('Queued grants recheck badge ID, matching passing result, exam version, and
   s.members[alice].joined_at='2026-12-14T00:00:00Z'
   s.advance();assert.equal(await s.flush(),1)
   assert.deepEqual(s.writes,[])
+})
+
+test('Cooldown is per user and test. Duplicate submissions cannot advance the round.',async t=>{
+  const s=scenario(t),first=(await s.library()).rounds.lore.token
+  const a=input({answers:fail})
+  const r=await s.submit(a)
+  assert.equal(r.review,undefined)
+  assert.equal(r.tests.lore.length,0)
+  assert.ok(r.rounds.lore.retryAt)
+  assert.equal((await s.submit(a)).score,3)
+  await assert.rejects(s.submit(),/409 cooldown/)
+  assert.equal((await s.library(bob)).tests.lore.length,5)
+  assert.equal(r.tests.acre.length,5)
+  s.cfg.elapsed=true
+  await assert.rejects(s.submit(input({roundToken:first})),/409 stale/)
+  assert.equal((await s.submit()).passed,true)
 })

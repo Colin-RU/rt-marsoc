@@ -34,7 +34,7 @@ for(const [exam,history,min] of [[basic,[],4],[main,prerequisites,8],[extra,[],1
       assert.equal(r.title,exam.title)
       assert.equal(r.passed,n>=min)
       assert.equal(r.roleId,n>=min?exam.roleId:null)
-      assert.ok(Array.isArray(r.review))
+      assert.equal(r.review,undefined)
     }
   })
 }

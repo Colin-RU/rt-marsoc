@@ -140,7 +140,18 @@ const handbookFiles=[
   "library-v2/signalStop.png",
   "library-v2/signalThree.png",
   "library-v2/signalGo.png",
-  "library-v2/rtFlight.png"
+  "library-v2/rtFlight.png",
+  "library-v3/fly2.jpg",
+  "library-v3/fly3.jpg",
+  "library-v3/rtPark1.jpg",
+  "library-v3/rtPark2.jpg",
+  "library-v3/rtPark3.jpg",
+  "library-v3/rtPark4.jpg",
+  "library-v3/rtPark5.jpg",
+  "library-v3/rtPark6.jpg",
+  "library-v3/rtPark7.jpg",
+  "library-v3/rtPark8.jpg",
+  "library-v3/rtPark9.jpg"
 ]
 async function library(r:Request){
  const user=await session(r,false)
