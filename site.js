@@ -237,8 +237,26 @@ function sectionTest(obj,section){
 function lessonBlocks(section){
  return Array.isArray(section.blocks)?section.blocks.filter(block=>block&&typeof block.title==='string'):[]
 }
+function lessonTables(block){
+ return Array.isArray(block.tables)?block.tables.filter(t=>
+  t&&typeof t.caption==='string'&&Array.isArray(t.headers)&&t.headers.length>1&&
+  Array.isArray(t.rows)&&t.rows.every(row=>Array.isArray(row)&&row.length===t.headers.length)
+ ):[]
+}
+function renderTables(block){
+ return lessonTables(block).map(({caption,headers,rows,tones})=>{
+  const head=headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('');
+  const body=rows.map((row,i)=>{
+   const tone=tones?.[i];
+   const flag=['green','yellow','red','black'].includes(tone)?'<i aria-hidden="true" class="tone-'+tone+'"></i>':'';
+   const cells=row.slice(1).map((value,j)=>'<td><span aria-hidden="true">'+esc(headers[j+1])+'</span>'+esc(value||'—')+'</td>').join('');
+   return '<tr><th scope="row">'+flag+esc(row[0])+'</th>'+cells+'</tr>'
+  }).join('');
+  return '<div class="guideTable'+(headers.length>3?' wideTable':'')+'"><table><caption>'+esc(caption)+'</caption><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+ }).join('')
+}
 function chapterText(ch){
- const content=ch.sections.flatMap(s=>[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example]));
+ const content=ch.sections.flatMap(s=>[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]));
  return [courseTitle(ch.id),ch.title,ch.source,ch.lead,...content].join(' ').toLowerCase().replaceAll('ё','е')
 }
 function chapterSources(sources){
@@ -275,8 +293,8 @@ function lesson(obj){
  };
  const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text)+
   (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
-  (b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
- return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
+  renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
+ return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+renderTables(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
  chapterSources(obj.sources)+
  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'+testLink(obj)
 }
