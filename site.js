@@ -223,7 +223,8 @@ const put=(k,v)=>{try{localStorage.setItem('rt-v1-'+k,v)}catch{}};
 function partId(s,i){return s.part||i+1}
 const courseBlocks=[
  {title:'Общая информация',ids:['unit-info','lore']},
- {title:'Курс боевой подготовки',ids:['reports','movement','cqb','transport','acre']}
+ {title:'Курс боевой подготовки',ids:['reports','movement','cqb','transport','acre']},
+ {title:'Подготовка экипажей',ids:['aabn','aviation','jtac']}
 ];
 const oldChapters={'force-recon':'unit-info',marsoc:'unit-info',team:'unit-info',tasks:'lore',comms:'reports',
  'entry-course':'movement','advanced-course':'movement',formations:'movement'};
@@ -246,7 +247,7 @@ function chapterSources(sources){
   if(typeof source?.title!=='string'||!source.title.trim()||typeof source.url!=='string')return '';
   let url;
   try{url=new URL(source.url)}catch{return ''}
-  if(url.protocol!=='https:'||url.host!=='community.bistudio.com'||url.username||url.password)return '';
+  if(url.protocol!=='https:'||!(url.host==='community.bistudio.com'||url.href==='https://steamcommunity.com/sharedfiles/filedetails/?id=1127267185')||url.username||url.password)return '';
   return '<li><a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(source.title)+' '+icon('out')+'</a></li>'
  }).join('');
  return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
@@ -344,6 +345,15 @@ function book(id){
   const listEl=$('.catalog'),a=links[n];if(listEl&&a.isConnected&&a.offsetTop+a.offsetHeight>listEl.clientHeight)listEl.scrollTop=a.offsetTop-listEl.clientHeight*.55
  })
 }
+let examRounds={};
+function waitText(id){
+ const retry=examRounds[id]?.retryAt;
+ if(!retry)return '';
+ return 'Пересдача с '+new Date(retry).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Europe/Moscow'})+' МСК'
+}
+function waitPanel(id){
+ return '<div class="examPause"><strong>'+waitText(id)+'</strong><p>Пауза действует только для этого теста. Остальные темы доступны.</p><a class="textlink" href="#tests">Выбрать другой тест</a></div>'
+}
 let examGroups=[],examProgress={},examRevision=0;
 const quizSessions=new Map();
 const examPassed=exam=>examProgress[exam.id]?.passed===true;
@@ -364,7 +374,7 @@ function testLink(obj){
  if(!matches.length)return '<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>';
  return '<div class="testLink"><strong>'+(direct?'Основной тест':'Тесты по материалу главы')+'</strong>'+
   matches.map(exam=>'<a class="examChapter" href="'+examURL(exam)+'"><span>'+esc(exam.title)+
-   '<small>'+(examOpen(exam)?examNeed(exam):'Сначала пройдите подтесты')+(examPassed(exam)?' · Сдано':'')+'</small></span>'+icon('arrow')+'</a>').join('')+'</div>'
+   '<small>'+(waitText(exam.id)||(examOpen(exam)?examNeed(exam):'Сначала пройдите подтесты'))+(examPassed(exam)?' · Сдано':'')+'</small></span>'+icon('arrow')+'</a>').join('')+'</div>'
 }
 function loreLink(){
  return '<a class="textlink loreLink" href="https://discord.com/channels/1247656799423824016/1535554193681817621/1581718502954242068" target="_blank" rel="noopener noreferrer">Лор кампании в Discord ↗</a>'
@@ -399,9 +409,9 @@ function examRow(exam,main=false){
  const result=examProgress[exam.id],open=examOpen(exam),passed=examPassed(exam);
  const missing=(exam.parts||[]).filter(part=>!examPassed(part));
  const title=main?'Основной тест':esc(exam.title);
- const note=missing.length?'Осталось сдать '+missing.length+' из '+exam.parts.length+' подтестов':
+ const note=waitText(exam.id)?waitText(exam.id):missing.length?'Осталось сдать '+missing.length+' из '+exam.parts.length+' подтестов':
   !open?'Обновите страницу для загрузки вопросов':result?'Лучший балл '+result.score+' из '+result.total:'';
- const state=passed?'Сдано':!open?'Закрыт':result?'Повторить':'Начать';
+ const state=waitText(exam.id)?'Пауза':passed?'Сдано':!open?'Закрыт':result?'Повторить':'Начать';
  const body='<span><strong>'+title+'</strong><small>'+examNeed(exam)+(note?' · '+note:'')+'</small></span>'+
   '<span class="examAction">'+(passed?icon('tick'):'')+state+(open?icon('arrow'):'')+'</span>';
  const classes='examRow'+(main?' examMain':'')+(passed?' passed':'');
@@ -427,7 +437,7 @@ function testCatalogue(keepScroll=false){
   ' На главную</a><h1>Тесты</h1><p>Для зачёта нужно не менее 80% верных ответов. Если в теме есть подтесты, сдайте каждый из них, чтобы открыть основной тест.</p>'+drawTabs('tests')+'</div></div>'+
   '<div class="block examIndex" id="examIndex">'+(examGroups.length?
   '<div class="examTotals">'+summary('Основные тесты',examGroups)+summary('Подтесты',parts)+'</div>'+
-  '<p class="examNotice">За основные тесты вы получаете роли в Discord. Решение о допусках принимает командир.</p>'+
+  '<p class="examNotice">За основной зачёт вы получаете роль в Discord. Допуск подтверждает командир. После неудачной попытки этот тест откроется через 30 минут с другим набором вопросов.</p>'+
   examBlocks(examGroups):
   '<p>Тесты обновляются. Методичка доступна. Обновите страницу через несколько минут.</p>')+'</div>';
  if(!keepScroll)window.scrollTo({top:0,behavior:'instant'})
@@ -436,18 +446,23 @@ async function submitQuiz(exam,attempt){
  try{
   attempt.attemptId??=crypto.randomUUID();
   const result=await window.RTGallery.unitRequest('tests','submit',{
-   chapterId:exam.id,answers:attempt.answers,attemptId:attempt.attemptId
+   chapterId:exam.id,answers:attempt.answers,attemptId:attempt.attemptId,roundToken:attempt.roundToken
   });
-  const {ok,score,total,passed,review,progress,tests}=result;
+  const {ok,score,total,passed,rounds,progress,tests}=result;
   if(!ok||total!==attempt.answers.length||!Number.isInteger(score)||score<0||score>total||
-     typeof passed!=='boolean'||!Array.isArray(review)||review.length!==total||
-     !review.every((row,i)=>Array.isArray(row)&&Number.isInteger(row[0])&&row[0]>=0&&row[0]<attempt.questions[i][1].length)||
-     !tests||!progress||quizSessions.get(exam.id)!==attempt)return null;
-  examProgress=progress;window.RT_TESTS=tests;examRevision++;
+     typeof passed!=='boolean'||!tests||!progress||quizSessions.get(exam.id)!==attempt)return null;
+  examRounds=rounds||{};examProgress=progress;window.RT_TESTS=tests;examRevision++;
   if($('#examIndex'))testCatalogue(true);
   else if($('#examClosed'))testPage(location.hash.split('/')[1]);
   return result
- }catch{return null}
+ }catch(e){
+  if(e?.message==='cooldown'||e?.message==='stale'){
+   quizSessions.delete(exam.id);
+   await recheckLibrary(true);
+   if(currentSection()==='tests'&&location.hash==='#tests/'+exam.id)testPage(exam.id)
+  }
+  return null
+ }
 }
 function testPage(id){
  // Published exam IDs take precedence over old links that used chapter IDs.
@@ -456,6 +471,11 @@ function testPage(id){
  if(!matches.length){testCatalogue();return}
  const exam=matches[0],group=examGroups.find(item=>item===exam||item.parts.includes(exam));
  const home='<a class="textlink" href="#tests">'+icon('arrow','reverse')+' Все тесты</a>';
+ if(matches.length===1&&waitText(exam.id)){
+  document.title=exam.title+' | RT MARSOC';
+  reading.innerHTML='<div class="block examIndex" id="examClosed">'+home+'<h1>'+esc(exam.title)+'</h1>'+waitPanel(exam.id)+examReading(exam,group)+'</div>';
+  return
+ }
  if(matches.length>1||!examOpen(exam)){
   const title=matches.length>1?'Тесты по главе':group.title;
   document.title=title+' | RT MARSOC';
@@ -471,7 +491,7 @@ function testPage(id){
  reading.innerHTML='<div class="testpage block">'+home+
   '<div class="examLabel">'+(main?'Основной тест':'Подтест · '+esc(group.title))+' · '+examNeed(exam)+'</div>'+
   '<h1>'+esc(exam.title)+'</h1>'+examIntro(exam)+examReading(exam,group)+
-  '<p class="examNotice">Командование увидит баллы, дату и число попыток. Разбор ответов увидите только вы после завершения теста. Допуск выдаёт командир.</p>'+
+  '<p class="examNotice">Командование увидит баллы, дату и число попыток. Вы увидите общий балл без разбора ответов. После неудачной попытки пересдача доступна через 30 минут.</p>'+
   '<div class="line"><strong class="label" id="stepTest"></strong><button class="textlink" id="resetTest">Начать заново</button></div>'+
   '<progress id="testProgress" max="'+count+'" aria-label="Пройдено вопросов"></progress>'+
   '<section class="exercise quiz" id="testBody" aria-live="polite"></section>'+
@@ -479,7 +499,7 @@ function testPage(id){
  const box=$('#testBody'),next=$('#nextTest'),prev=$('#prevTest'),step=$('#stepTest'),progress=$('#testProgress'),reset=$('#resetTest');
  let state=quizSessions.get(id);
  function begin(){
-  state={i:0,answers:[],questions:window.RT_TESTS[id]};quizSessions.set(id,state);show()
+  state={i:0,answers:[],roundToken:examRounds[id]?.token,questions:window.RT_TESTS[id]};quizSessions.set(id,state);show()
  }
  async function save(attempt){
   const status=$('#testSave'),retry=$('#retryTest');
@@ -496,20 +516,15 @@ function testPage(id){
    };
    return
   }
-  const {score,passed,review}=result;
+  const {score,passed}=result;quizSessions.delete(id);
   const again=group.parts.find(part=>!examPassed(part));
   const onward=!main&&examPassed(exam)?again||(!examPassed(group)&&examOpen(group)?group:null):null;
   const role=main&&passed?roleStatus(group,result):'';
-  const note=passed?'Результат сохранён.':examNeed(exam)+' для зачёта. Разберите ошибки и повторите тест.';
-  const mistakes=review.map(([yes,explain],i)=>{
-   const [q,options]=attempt.questions[i],answer=attempt.answers[i];
-   return answer===yes?'':'<div class="reviewAnswer"><strong>'+pad(i+1)+' · '+esc(q)+'</strong><p>Ваш ответ — '+esc(options[answer])+
-    '</p><p>Верный ответ — '+esc(options[yes])+'</p>'+(explain?'<p>'+esc(explain)+'</p>':'')+'</div>'
-  }).join('');
+  const note=passed?'Результат сохранён.':examNeed(exam)+' для зачёта.';
   box.innerHTML='<h2 tabindex="-1">'+(passed?'Сдано':'Не сдано')+' · '+score+' из '+count+'</h2><p>'+note+'</p>'+
    (role?'<p>'+role+'</p>':'')+(onward?'<a class="textlink" href="'+examURL(onward)+'">'+
-   (again?'Следующий подтест':'Основной тест')+' · '+esc(onward.title)+icon('arrow')+'</a>':'<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>')+mistakes;
-  next.hidden=false;next.textContent='Пройти ещё раз';next.onclick=begin
+   (again?'Следующий подтест':'Основной тест')+' · '+esc(onward.title)+icon('arrow')+'</a>':'<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>')+(waitText(id)?waitPanel(id):'');
+  next.hidden=!!waitText(id);next.disabled=false;next.textContent='Пройти ещё раз';next.onclick=()=>testPage(id)
  }
  function show(){
   const {i,answers,questions}=state;
@@ -541,14 +556,14 @@ function testPage(id){
   else window.scrollTo({top:0,behavior:'instant'})
  }
  reset.onclick=begin;
- if(state&&state.questions.length===count)show();else begin()
+ if(state&&state.roundToken===examRounds[id]?.token&&state.questions.length===count)show();else begin()
 }
 let lastValidated=0;
 function showLibrary(data){
  if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.tests||!data.images)return false;
  guide=data.guide;window.RT_TESTS=data.tests;window.RT_IMAGES=data.images;
  examGroups=Array.isArray(data.examGroups)?data.examGroups:[];
- examProgress=data.progress||{};
+ examProgress=data.progress||{};examRounds=data.rounds||{};
  lastValidated=Date.now();
  return true
 }
@@ -574,7 +589,7 @@ async function recheckLibrary(force=false){
  if(revision!==examRevision)return;
  if(result){
   const first=!guide.length;
-  const update=JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
+  const update=JSON.stringify(examRounds)!==JSON.stringify(result.rounds||{})||JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
   if(showLibrary(result)){
    if(first&&studySections.includes(currentSection()))route();
    else if(update&&$('#examIndex'))testCatalogue(true);
@@ -606,7 +621,7 @@ window.RTStudy=Object.freeze({
   window.RTUnit?.close();setMenu(false);
   for(const viewer of $$('dialog.lesson-viewer')){if(viewer.open)viewer.close();viewer.remove()}
   lastValidated=0;guide=[];window.RT_TESTS={};window.RT_IMAGES={};
-  quizSessions.clear();examGroups=[];examProgress={};examRevision++;
+  quizSessions.clear();examGroups=[];examProgress={};examRounds={};examRevision++;
   reading.replaceChildren();accessNotice.hidden=true;
   setMemberLinks(false);
   if(!checkingSession&&restrictedPage()){history.replaceState(null,'','#about');route()}
@@ -619,6 +634,16 @@ window.RTStudy=Object.freeze({
 });
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheckLibrary()});
 setInterval(()=>{if(!document.hidden)recheckLibrary()},120000);
+let lastRoundCheck=0;
+setInterval(async()=>{
+ if(document.hidden||Date.now()-lastRoundCheck<15000||!studySections.includes(currentSection()))return;
+ const due=Object.keys(examRounds).filter(id=>Date.parse(examRounds[id]?.retryAt)<=Date.now());
+ if(!due.length)return;
+ lastRoundCheck=Date.now();
+ await recheckLibrary(true);
+ const id=location.hash.split('/')[1];
+ if(due.includes(id)&&examRounds[id]?.token&&currentSection()==='tests'&&reading.querySelector('.examPause'))testPage(id);
+},1500);
 function courseHash(hash){
  const [section,id]=hash.slice(1).split('/');
  if(section==='training'){

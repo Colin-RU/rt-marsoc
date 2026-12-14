@@ -202,3 +202,13 @@ a.examRow:hover,a.examRow:focus-visible{background:#ebe9e3}
  .topbar{width:96%}
  .topbar .brand .patch{display:none}
 }
+
+.examPause{margin:20px 0;padding:16px 20px;border-left:4px solid #aa1724;background:#eeeae2;color:#292b30}
+.examPause strong{font:600 22px/1.2 var(--cond);letter-spacing:.025em}
+.examPause p{margin:6px 0 12px;font-size:16px}
+.handbook-photos .lesson-image img{aspect-ratio:16/9}
+@media(min-width:641px){
+ .handbook-photos .handbook-grid:has(figure:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.handbook-photos .lesson-image figcaption{font-size:15px;text-align:left;justify-content:flex-start}
+.study article .lesson .lessonBlock h4{font-weight:700}
