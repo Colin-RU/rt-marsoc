@@ -255,9 +255,23 @@ function renderTables(block){
   return '<div class="guideTable'+(headers.length>3?' wideTable':'')+'"><table><caption>'+esc(caption)+'</caption><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
  }).join('')
 }
-function chapterText(ch){
- const content=ch.sections.flatMap(s=>[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]));
- return [courseTitle(ch.id),ch.title,ch.source,ch.lead,...content].join(' ').toLowerCase().replaceAll('ё','е')
+function normalizeStudy(value){
+ return value.toLowerCase().replaceAll('ё','е').replace(/[‐‑‒–—−]/g,'-').replace(/\s+/g,' ').trim()
+}
+function sectionText(s){
+ const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
+ return normalizeStudy([s.quickLink,...content].join(' '))
+}
+function chapterText(ch,sections=ch.sections.map(sectionText)){
+ return normalizeStudy([courseTitle(ch.id),ch.title,ch.source,ch.lead,...sections].join(' '))
+}
+function studyLink(ch,s,label){
+ const part=s?'/'+encodeURIComponent(partId(s,ch.sections.indexOf(s))):'';
+ return '<a href="#guide/'+encodeURIComponent(ch.id)+part+'">'+esc(label||s?.title||ch.title)+'</a>'
+}
+function studyShortcuts(ch){
+ const links=ch.sections.filter(s=>s.quickLink).map(s=>studyLink(ch,s,s.quickLink));
+ return links.length?'<div role="navigation" class="studyShortcuts" aria-label="Быстрые ссылки по главе">'+links.join('')+'</div>':''
 }
 function chapterSources(sources){
  if(!Array.isArray(sources))return '';
@@ -327,13 +341,14 @@ function book(id){
   '<div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p>'+
   '<button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#tests">Все тесты'+icon('arrow')+'</a></aside>'+
   '<article tabindex="-1"><div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
+  studyShortcuts(obj)+chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+lesson(obj)+
   (obj.id==='lore'?loreLink():'')+
-  chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+lesson(obj)+
   '<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
   '<a class="btn red" href="#'+(next?'guide/'+next.id:'tests')+'">'+(next?'Следующая глава':'Все тесты')+icon('arrow')+'</a></div></article></div>';
  window.renderLessonImages(obj);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
- const searchText=list.map(chapterText);
+ const sections=list.map(ch=>ch.sections.map(sectionText));
+ const searchText=list.map((ch,i)=>chapterText(ch,sections[i]));
  const isDone=v=>get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
@@ -347,9 +362,16 @@ function book(id){
  }
  exp.onclick=()=>{if(search.value){search.value='';filter()}else expand(exp.getAttribute('aria-expanded')!=='true')};
  function filter(){
-  const q=search.value.toLowerCase().trim().replaceAll('ё','е');
+  const q=normalizeStudy(search.value);
   expand(Boolean(q));
-  links.forEach((a,i)=>a.hidden=!searchText[i].includes(q));
+  $$('#indexLinks .sectionHits').forEach(el=>el.remove());
+  links.forEach((a,i)=>{
+   a.hidden=!searchText[i].includes(q);
+   if(!q||a.hidden)return;
+   const ch=list[i],hits=ch.sections.filter((s,j)=>sections[i][j].includes(q));
+   hits.sort((x,y)=>Number(normalizeStudy(y.title).includes(q))-Number(normalizeStudy(x.title).includes(q)));
+   if(hits.length)a.insertAdjacentHTML('afterend','<div class="sectionHits">'+hits.map(s=>studyLink(ch,s)).join('')+'</div>')
+  });
   $$('#indexLinks .bookSource').forEach(label=>{
    let a=label.nextElementSibling;
    while(a?.matches('a[hidden]'))a=a.nextElementSibling;
@@ -399,11 +421,11 @@ function loreLink(){
 }
 function examReading(exam,group=exam){
  const ids=examSources(exam).length?examSources(exam):examSources(group);
- const links=ids.map(id=>guide.find(ch=>ch.id===id)).filter(Boolean).map(ch=>{
-  const i=ch.sections?.findIndex(s=>s.testId===exam.id),section=ch.sections?.[i];
-  return '<a href="#guide/'+encodeURIComponent(ch.id)+(section?'/'+partId(section,i):'')+'">'+esc(section?.title||ch.title)+'</a>'
+ const links=ids.map(id=>guide.find(ch=>ch.id===id)).filter(Boolean).flatMap(ch=>{
+  const section=ch.sections.find(s=>s.testId===exam.id);
+  const related=ch.sections.filter(s=>s!==section&&s.quickLink&&(!section||s.alsoFor?.includes(exam.id)));
+  return [studyLink(ch,section),...related.map(s=>studyLink(ch,s,s.quickLink))]
  });
- if(group.id==='lore')links.unshift(loreLink());
  return links.length?'<div class="examReading"><strong>Материалы</strong>'+links.join('')+'</div>':''
 }
 function examBlocks(groups){
