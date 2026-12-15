@@ -279,7 +279,7 @@ function chapterSources(sources){
   if(typeof source?.title!=='string'||!source.title.trim()||typeof source.url!=='string')return '';
   let url;
   try{url=new URL(source.url)}catch{return ''}
-  if(url.protocol!=='https:'||!(url.host==='community.bistudio.com'||url.href==='https://steamcommunity.com/sharedfiles/filedetails/?id=1127267185')||url.username||url.password)return '';
+  if(url.protocol!=='https:'||url.host!=='community.bistudio.com'||url.username||url.password)return '';
   return '<li><a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(source.title)+' '+icon('out')+'</a></li>'
  }).join('');
  return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
@@ -333,18 +333,18 @@ function book(id){
  const jump=courseBlocks.map(block=>list.find(item=>item.id===block.ids[0])).filter(Boolean)
   .map(first=>'<a href="#guide/'+first.id+'">'+courseTitle(first.id)+icon('arrow')+'</a>').join('');
  reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
-  ' На главную</a><h1>Методичка</h1><p>Выберите главу и изучите материал. Ссылки на подтесты находятся под соответствующими темами, а основной тест — в конце главы.</p>'+drawTabs('guide')+'</div></div>'+
+  ' На главную</a><h1>Методичка</h1><p>'+(examsPaused?'Все главы доступны для чтения. Приём зачётов временно приостановлен.':'Выберите главу и изучите материал. Ссылки на подтесты находятся под соответствующими темами, а основной тест — в конце главы.')+'</p>'+drawTabs('guide')+'</div></div>'+
   '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">Содержание</strong><small id="score"></small></div>'+
   '<progress id="progress" max="'+list.length+'" aria-label="Прочитано глав"></progress>'+
   '<div class="courseJump">'+jump+'</div>'+
   '<label>'+icon('search')+'<input type="search" aria-label="Поиск по главам" id="searchBox" placeholder="Поиск по главам"></label>'+
   '<div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p>'+
-  '<button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button><a href="#tests">Все тесты'+icon('arrow')+'</a></aside>'+
+  '<button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button>'+(examsPaused?'':'<a href="#tests">Все тесты'+icon('arrow')+'</a>')+'</aside>'+
   '<article tabindex="-1"><div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
   studyShortcuts(obj)+chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+lesson(obj)+
   (obj.id==='lore'?loreLink():'')+
   '<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
-  '<a class="btn red" href="#'+(next?'guide/'+next.id:'tests')+'">'+(next?'Следующая глава':'Все тесты')+icon('arrow')+'</a></div></article></div>';
+  '<a class="btn red" href="#'+(next?'guide/'+next.id:examsPaused?'guide':'tests')+'">'+(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты')+icon('arrow')+'</a></div></article></div>';
  window.renderLessonImages(obj);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
  const sections=list.map(ch=>ch.sections.map(sectionText));
@@ -394,7 +394,7 @@ function waitText(id){
 function waitPanel(id){
  return '<div class="examPause"><strong>'+waitText(id)+'</strong><p>Пауза действует только для этого теста. Остальные темы доступны.</p><a class="textlink" href="#tests">Выбрать другой тест</a></div>'
 }
-let examGroups=[],examProgress={},examRevision=0;
+let examGroups=[],examProgress={},examRevision=0,examsPaused=false;
 const quizSessions=new Map();
 const examPassed=exam=>examProgress[exam.id]?.passed===true;
 const examOpen=exam=>(exam.parts||[]).every(examPassed)&&
@@ -409,6 +409,7 @@ function guideExams(id){
  })
 }
 function testLink(obj){
+ if(examsPaused)return '';
  const direct=examGroups.find(item=>item.id===obj.id);
  const matches=direct?[direct]:guideExams(obj.id);
  if(!matches.length)return '<a class="textlink" href="#tests">Все тесты '+icon('arrow')+'</a>';
@@ -470,6 +471,15 @@ function examCard(group){
 }
 function testCatalogue(keepScroll=false){
  document.title='Тесты | RT MARSOC';
+ if(examsPaused){
+  reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
+   ' На главную</a><h1>Тесты</h1>'+drawTabs('tests')+'</div></div>'+
+   '<div class="block examIndex" id="examIndex"><h2>Приём зачётов временно приостановлен</h2>'+
+   '<p class="examNotice">Вы можете продолжать изучать методичку. Результаты прежних попыток сохранены.</p>'+
+   '<a class="btn red" href="#guide">Открыть методичку'+icon('arrow')+'</a></div>';
+  if(!keepScroll)window.scrollTo({top:0,behavior:'instant'});
+  return
+ }
  const parts=examGroups.flatMap(group=>group.parts);
  const summary=(name,list)=>'<div><strong>'+name+'</strong><span>'+list.filter(examPassed).length+' из '+list.length+'</span>'+
   '<progress aria-label="'+name+'" value="'+list.filter(examPassed).length+'" max="'+list.length+'"></progress></div>';
@@ -496,6 +506,11 @@ async function submitQuiz(exam,attempt){
   else if($('#examClosed'))testPage(location.hash.split('/')[1]);
   return result
  }catch(e){
+  if(e?.message==='exams_paused'&&quizSessions.get(exam.id)===attempt){
+   pauseExams();
+   if(currentSection()==='tests')testCatalogue();
+   return null
+  }
   if(e?.message==='cooldown'||e?.message==='stale'){
    quizSessions.delete(exam.id);
    await recheckLibrary(true);
@@ -599,11 +614,19 @@ function testPage(id){
  if(state&&state.roundToken===examRounds[id]?.token&&state.questions.length===count)show();else begin()
 }
 let lastValidated=0;
+function pauseExams(){
+ examsPaused=true;window.RT_TESTS={};examGroups=[];examProgress={};examRounds={};
+ quizSessions.clear();examRevision++
+}
 function showLibrary(data){
  if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.tests||!data.images)return false;
- guide=data.guide;window.RT_TESTS=data.tests;window.RT_IMAGES=data.images;
- examGroups=Array.isArray(data.examGroups)?data.examGroups:[];
- examProgress=data.progress||{};examRounds=data.rounds||{};
+ guide=data.guide;window.RT_IMAGES=data.images;
+ if(data.examsPaused)pauseExams();
+ else{
+  examsPaused=false;window.RT_TESTS=data.tests;
+  examGroups=Array.isArray(data.examGroups)?data.examGroups:[];
+  examProgress=data.progress||{};examRounds=data.rounds||{};
+ }
  lastValidated=Date.now();
  return true
 }
@@ -628,10 +651,10 @@ async function recheckLibrary(force=false){
  const result=await window.RTGallery.loadLibrary();
  if(revision!==examRevision)return;
  if(result){
-  const first=!guide.length;
+  const first=!guide.length,changedAccess=examsPaused!==Boolean(result.examsPaused);
   const update=JSON.stringify(examRounds)!==JSON.stringify(result.rounds||{})||JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
   if(showLibrary(result)){
-   if(first&&studySections.includes(currentSection()))route();
+   if((first||changedAccess)&&studySections.includes(currentSection()))route();
    else if(update&&$('#examIndex'))testCatalogue(true);
    else if(update&&$('#examClosed'))testPage(location.hash.split('/')[1])
   }
@@ -661,7 +684,7 @@ window.RTStudy=Object.freeze({
   window.RTUnit?.close();setMenu(false);
   for(const viewer of $$('dialog.lesson-viewer')){if(viewer.open)viewer.close();viewer.remove()}
   lastValidated=0;guide=[];window.RT_TESTS={};window.RT_IMAGES={};
-  quizSessions.clear();examGroups=[];examProgress={};examRounds={};examRevision++;
+  quizSessions.clear();examGroups=[];examProgress={};examRounds={};examRevision++;examsPaused=false;
   reading.replaceChildren();accessNotice.hidden=true;
   setMemberLinks(false);
   if(!checkingSession&&restrictedPage()){history.replaceState(null,'','#about');route()}
