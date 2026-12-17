@@ -260,7 +260,7 @@ function normalizeStudy(value){
 }
 function sectionText(s){
  const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
- return normalizeStudy([s.quickLink,...content].join(' '))
+ return normalizeStudy([s.quickLink,...content,...(s.plates||[]).map(p=>p.caption)].join(' '))
 }
 function chapterText(ch,sections=ch.sections.map(sectionText)){
  return normalizeStudy([courseTitle(ch.id),ch.title,ch.source,ch.lead,...sections].join(' '))
@@ -285,7 +285,17 @@ function chapterSources(sources){
  return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
 }
 function lesson(obj){
- const para=t=>(t||'').split(/\n\n+/).filter(Boolean).map(v=>'<p>'+esc(v)+'</p>').join('');
+ // Keep source emphasis as ranges in plain text. All content is escaped.
+ const para=(t='',bold=[])=>{
+  if(!t)return '';
+  let html='',cursor=0;
+  for(const [a,b] of bold){
+   if(!Number.isInteger(a)||!Number.isInteger(b)||a<cursor||b<=a||b>t.length)continue;
+   html+=esc(t.slice(cursor,a))+'<strong>'+esc(t.slice(a,b))+'</strong>';
+   cursor=b
+  }
+  return (html+esc(t.slice(cursor))).split(/\n\n+/).filter(Boolean).map(v=>'<p>'+v+'</p>').join('')
+ };
  const rows=(s)=>{
   if(!s.items?.length)return '';
   if(obj.id==='team'||['Позывные','Термины'].includes(s.title)){
@@ -305,10 +315,10 @@ function lesson(obj){
   const lines=obj.id==='comms'&&s.title.includes('Alpha');
   return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
  };
- const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text)+
+ const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text,b.bold)+
   (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
   renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
- return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text)+rows(s)+renderTables(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
+ return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text,s.bold)+rows(s)+renderTables(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
  chapterSources(obj.sources)+
  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'+testLink(obj)
 }

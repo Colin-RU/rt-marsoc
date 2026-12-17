@@ -57,7 +57,7 @@
     viewer.showModal();
   }
 
-  const layouts = ['ranks','photos','diagrams','gestures','emblem'];
+  const layouts = ['ranks','photos','diagrams','gestures','emblem','pairs'];
   function figure(key, plate) {
     const [caption, alt] = plate ? [plate.caption, plate.alt || plate.caption] : pictures[key];
     const ui = ['acre152', 'stopSignal', 'goSignal'].includes(key);
@@ -112,7 +112,7 @@
     return wrap;
   }
 
-  function plates(section, data) {
+  function plates(section, data, anchor) {
     const layout = layouts.includes(data.layout) ? data.layout : 'diagrams';
     const group = document.createElement('div');
     group.className = 'handbook-media handbook-' + layout;
@@ -128,8 +128,28 @@
     }
     if (!grid.childElementCount) return;
     group.append(grid);
-    section.insertBefore(group, section.querySelector('.sectionTest'));
+    if (anchor) {
+      group.classList.add('inline-plates');
+      anchor.after(group);
+    } else section.insertBefore(group, section.querySelector('.sectionTest'));
     return group;
+  }
+
+  function insertPlates(section, data) {
+    // Positions count headings and paragraphs in source order, starting at the section title.
+    const anchors = section.querySelectorAll(':scope > h3, :scope > p, :scope > .lessonBlock > h4, :scope > .lessonBlock > p');
+    const sets = new Map();
+    for (const plate of data.plates) {
+      const anchor = Number.isInteger(plate?.after) ? anchors[plate.after] : undefined;
+      if (!sets.has(anchor)) sets.set(anchor, []);
+      sets.get(anchor).push(plate);
+    }
+    let first;
+    for (const [anchor, items] of sets) {
+      const group = plates(section, {...data, plates:items}, anchor);
+      if (!first) first = group;
+    }
+    return first;
   }
 
   window.renderLessonImages = obj => {
@@ -152,7 +172,7 @@
       const {image, title, signals} = data;
       if (known(image) && image !== key) section.querySelector('h3').after(figure(image));
       if (data.plates?.length) {
-        const group = plates(section,data);
+        const group = insertPlates(section,data);
         if (!group) return;
         const jump = document.createElement('button');
         jump.type = 'button';
