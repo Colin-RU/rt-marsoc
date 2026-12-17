@@ -262,6 +262,17 @@ function chartText(c){
  if(!Array.isArray(c?.roles))return [];
  return [c.lead,c.note,...c.roles.flatMap(r=>[r.title,r.description,r.report])]
 }
+function lessonFigure(fig){
+ if(!Array.isArray(fig?.layers)||!Array.isArray(fig.keys))return '';
+ const classes=['ink','stone','paper','shadow','accent','rule','line','trace','leader','tint'];
+ const art=fig.layers.map(([style,d])=>classes.includes(style)&&typeof d==='string'&&/^[MLHVQCSTAZmlhvqcstaz0-9., +\-]+$/.test(d)?
+  '<path class="drawing-'+style+'" d="'+d+'"/>':'').join('');
+ const marks=fig.keys.map(([x,y],i)=>'<g transform="translate('+Number(x)+' '+Number(y)+')"><circle r="19"/><text y="7">'+(i+1)+'</text></g>').join('');
+ const legend=fig.keys.map(([, ,name,desc],i)=>'<li><b aria-hidden="true">'+(i+1)+'</b><span><strong>'+esc(name)+'</strong>'+esc(desc)+'</span></li>').join('');
+ return '<figure class="lessonFigure"><div class="drawingHead"><span>'+esc(fig.ref)+'</span>'+esc(fig.caption)+'</div>'+
+  '<svg viewBox="0 0 640 244" role="img" aria-label="'+esc(fig.alt)+'" focusable="false">'+art+marks+'</svg>'+
+  '<figcaption><ol>'+legend+'</ol></figcaption></figure>'
+}
 function roleChart(chart){
  if(!Array.isArray(chart?.roles)||chart.roles.length!==3)return '';
  const signs={
@@ -291,7 +302,8 @@ function setupRoleCharts(){
  }
 }
 function sectionText(s){
- const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...chartText(b.chart),...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
+ const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...chartText(b.chart),
+  b.figure?.caption,...(b.figure?.keys||[]).flatMap(k=>k.slice(2)),...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
  return normalizeStudy([s.quickLink,s.navTitle,s.category?.title,s.category?.summary,...content,...(s.plates||[]).map(p=>p.caption)].join(' '))
 }
 function chapterText(ch,sections=ch.sections.map(sectionText)){
@@ -347,7 +359,7 @@ function lesson(obj,single=false,showEnd=true){
   const lines=obj.id==='comms'&&s.title.includes('Alpha');
   return '<ul class="'+(lines?'dialogue':'')+'">'+s.items.map(v=>'<li>'+esc(v)+'</li>').join('')+'</ul>'
  };
- const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text,b.bold)+
+ const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+lessonFigure(b.figure)+para(b.text,b.bold)+
   (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
   roleChart(b.chart)+renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
  const body=obj.sections.map((s,i)=>{
@@ -422,7 +434,7 @@ function book(id,part){
    '<div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
    studyShortcuts(obj)+(obj.track?'<div class="summary"><h3 class="crewIntro">Общая информация</h3><p>'+esc(obj.lead)+'</p></div>':
    chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')))+
-  lesson(view,!!topic,!topic||selected===obj.sections.length-1)+
+  examLimits([obj])+lesson(view,!!topic,!topic||selected===obj.sections.length-1)+
   (obj.id==='lore'?loreLink():'')+
   (topic?topicFooter(obj,selected,next):'<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
   '<a class="btn red" href="#'+(next?'guide/'+next.id:examsPaused?'guide':'tests')+'">'+(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты')+icon('arrow')+'</a></div>')+'</article></div>';
@@ -528,7 +540,12 @@ function roleStatus(group,result){
  if(!group.roleName||!result?.passed)return '';
  const name='«'+esc(group.roleName)+'»';
  return result.role==='issued'?'Роль '+name+' выдана в Discord.':
-  result.role==='pending'?'Ожидается выдача роли '+name+' в Discord.':''
+  result.role==='pending'?'Ожидается выдача роли '+name+' в Discord.':
+  result.role==='none'?'Балл сохранён. Чтобы снова получить роль в Discord, сдайте основной тест ещё раз.':''
+}
+function examLimits(chapters){
+ const notes=chapters.filter(c=>c.examLimit).map(c=>esc(c.examLimit));
+ return !examsPaused&&notes.length?'<div class="examLimits">'+notes.join('<br>')+'</div>':''
 }
 function examRow(exam,main=false){
  const result=examProgress[exam.id],open=examOpen(exam),passed=examPassed(exam);
@@ -547,7 +564,8 @@ function examCard(group){
  const parts=group.parts,completed=parts.filter(examPassed).length,role=roleStatus(group,examProgress[group.id]);
  const categories=new Map(guide.find(c=>c.id===group.id)?.sections.filter(s=>s.category).map(s=>[s.testId,s.category.title]));
  const label=parts.length?'Подтесты · сдано '+completed+' из '+parts.length:'Можно сразу пройти основной тест';
- return '<article class="examGroup"><div class="examAbout"><span class="label">Тема '+pad(examGroups.indexOf(group)+1)+'</span>'+
+ const number=guide.findIndex(ch=>ch.id===group.id);
+ return '<article class="examGroup"><div class="examAbout"><span class="label">Тема '+pad((number<0?examGroups.indexOf(group):number)+1)+'</span>'+
   '<h3>'+esc(group.title)+'</h3>'+examIntro(group)+examReading(group)+'</div>'+
   '<div class="examList"><div class="examLabel">'+label+'</div>'+
   parts.map(part=>(categories.has(part.id)?'<h4 class="examCategory">'+esc(categories.get(part.id))+'</h4>':'')+examRow(part)).join('')+examRow(group,true)+
@@ -573,7 +591,7 @@ function testCatalogue(keepScroll=false){
   '<div class="block examIndex" id="examIndex">'+(examGroups.length?
   '<div class="examTotals">'+summary('Основные тесты',examGroups)+summary('Подтесты',parts)+'</div>'+
   '<p class="examNotice">За основной зачёт вы получаете роль в Discord. Допуск подтверждает командир. После неудачной попытки этот тест откроется через 30 минут с другим набором вопросов.</p>'+
-  examBlocks(examGroups):
+  examLimits(guide)+examBlocks(examGroups):
   '<p>Тесты обновляются. Методичка доступна. Обновите страницу через несколько минут.</p>')+'</div>';
  if(!keepScroll)window.scrollTo({top:0,behavior:'instant'})
 }
@@ -596,7 +614,7 @@ async function submitQuiz(exam,attempt){
    if(currentSection()==='tests')testCatalogue();
    return null
   }
-  if(e?.message==='cooldown'||e?.message==='stale'){
+  if(['cooldown','stale','exam_profile'].includes(e?.message)){
    quizSessions.delete(exam.id);
    await recheckLibrary(true);
    if(currentSection()==='tests'&&location.hash==='#tests/'+exam.id)testPage(exam.id)
@@ -711,6 +729,7 @@ function showLibrary(data){
   examsPaused=false;window.RT_TESTS=data.tests;
   examGroups=Array.isArray(data.examGroups)?data.examGroups:[];
   examProgress=data.progress||{};examRounds=data.rounds||{};
+  for(const id of quizSessions.keys())if(!Object.hasOwn(examRounds,id))quizSessions.delete(id);
  }
  lastValidated=Date.now();
  return true
@@ -736,7 +755,8 @@ async function recheckLibrary(force=false){
  const result=await window.RTGallery.loadLibrary();
  if(revision!==examRevision)return;
  if(result){
-  const first=!guide.length,changedAccess=examsPaused!==Boolean(result.examsPaused);
+  const first=!guide.length,changedAccess=examsPaused!==Boolean(result.examsPaused)||
+   examGroups.map(g=>g.id).join('|')!==(result.examGroups||[]).map(g=>g.id).join('|');
   const update=JSON.stringify(examRounds)!==JSON.stringify(result.rounds||{})||JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
   if(showLibrary(result)){
    if((first||changedAccess)&&studySections.includes(currentSection()))route();

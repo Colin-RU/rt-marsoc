@@ -114,6 +114,33 @@ a.examRow:hover,a.examRow:focus-visible{background:#ebe9e3}
 .examMain.passed .examAction{color:#a1e1ba}a.examMain:hover,a.examMain:focus-visible{background:#313235}
 .examRow.closed{background:#e8e7e2;border-left-color:#87898d;color:#404348}.closed .examAction,.closed small{color:#4b5057}
 .examRole{margin:12px 0 0;font-size:14px}
+.examLimits{margin:20px 0;padding:13px 17px;border-left:3px solid #b41427;background:#edece7;color:#37393c;font-size:15px;line-height:1.55}
+.lessonFigure{container-type:inline-size;margin:13px 0 18px;background:#fff;color:#25272a;border:1px solid #d5d3cd}
+.drawingHead{display:flex;align-items:center;background:#26282b;color:#fff;font:500 18px/1.3 var(--cond);letter-spacing:.025em}
+.drawingHead span{flex:none;padding:9px 15px;margin-right:15px;background:#a51424;text-transform:uppercase}
+.lessonFigure svg{display:block;width:100%;height:auto;background-color:#f5f4ef;background-image:linear-gradient(90deg,#d7d6ce77 1px,transparent 1px),linear-gradient(#d7d6ce77 1px,transparent 1px);background-size:5cqw 5cqw;stroke:none;stroke-linejoin:round;stroke-linecap:round}
+.drawing-ink{fill:#303338}.drawing-shadow{fill:#777d80}.drawing-stone{fill:#cbcdc9}.drawing-paper{fill:#f5f4ef}
+.drawing-accent{fill:#ae1528}.drawing-tint{fill:#af192810}
+.drawing-rule,.drawing-line,.drawing-trace,.drawing-leader{fill:none;stroke-width:2}
+.drawing-rule{stroke:#898d8b;stroke-dasharray:5 6}.drawing-line{stroke:#383c3e}.drawing-trace{stroke:#f5f4ef;opacity:.63;stroke-width:1.6}
+.drawing-leader{stroke:#ac1325;stroke-width:2.6}
+.lessonFigure circle{fill:#a31325;stroke:white;stroke-width:3}
+.lessonFigure text{fill:white;stroke:none;text-anchor:middle;font:700 22px var(--body)}
+.study .lessonFigure ol{margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #dbdbd6;list-style:none}
+.study .lessonFigure li{font:400 15px/1.45 var(--body);margin:0;padding:15px 18px;display:flex;align-items:baseline;gap:10px;overflow-wrap:anywhere}
+.study .lessonFigure li::before{display:none}
+.lessonFigure li+li{border-left:1px solid #dbdbd6}
+.lessonFigure li b{font:600 14px/23px var(--body);background:#a31325;color:white;text-align:center;flex:none;width:23px;border-radius:50%}
+.study .lessonFigure li strong{display:block;margin-bottom:3px;font-weight:700}
+@container (max-width:500px){
+ .drawingHead{font-size:16px;padding-right:6px}
+ .drawingHead span{margin-right:10px;padding:8px 10px}
+ .study .lessonFigure ol{grid-template-columns:1fr}
+ .study .lessonFigure li{padding:10px 12px;font-size:14px}
+ .lessonFigure li+li{border-left:0;border-top:1px solid #e8e7e2}
+ .lessonFigure circle{r:22px}
+ .lessonFigure text{font-size:26px}
+}
 .testpage>.examLabel{margin:26px 0 -18px;color:#a4141e}
 .testpage .quiz{scroll-margin-top:calc(var(--head) + 52px)}
 .testpage .answer[aria-pressed=true]{background:#373d49;border-color:#fff;box-shadow:inset 4px 0 #fff}
