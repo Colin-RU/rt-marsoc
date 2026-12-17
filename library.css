@@ -245,3 +245,42 @@ a.examRow:hover,a.examRow:focus-visible{background:#ebe9e3}
  .guideTable th,.guideTable td{padding:8px}
  .guideTable:not(.wideTable) thead th:first-child{width:36%}
 }
+/* Unit selector and the grouped crew syllabus. */
+.study.withTracks{row-gap:32px;padding-top:34px}
+.tracks{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--rule);background:#fff}
+.tracks a{display:flex;align-items:center;justify-content:center;text-decoration:none;min-height:53px;padding:12px 4px;letter-spacing:.045em;font:600 17px/1.2 var(--cond)}
+.tracks a+a{border-left:1px solid var(--rule)}
+.tracks a:hover{background:#e8e6e1}
+.tracks a[aria-current]{background:#222427;box-shadow:inset 0 -4px var(--red);color:white}
+.tracks a:focus-visible{outline:2px solid #bd172d;outline-offset:3px}
+#trackIndex a{padding:10px 9px;gap:12px;font-size:14px;overflow-wrap:anywhere}
+#trackIndex a>span{display:flex;align-items:center;flex:0 0 20px}
+#trackIndex a svg{color:#aa1425;margin:0}
+#trackIndex .bookSource{margin-top:19px;margin-bottom:4px}
+.crewIntro,.courseHeading h3,.examCategory{font:600 20px/1.3 var(--cond);letter-spacing:.035em;text-transform:uppercase;color:#a4141e}
+.crewIntro{margin:26px 0 9px}
+.crewChapter:not(.singleTopic) .lesson>h3{display:flex;align-items:baseline}
+.crewChapter:not(.singleTopic) .lesson>h3 svg{flex:none;display:inline}
+.withTracks .catalog .line{flex-wrap:wrap;gap:4px 10px}
+.withTracks .catalog small{font-size:13px}
+.crewChapter .summary{font-size:clamp(17px,1.3vw,20px);line-height:1.55;margin-top:10px}
+.courseHeading{margin-top:26px;padding:20px 24px;background:#242629;border-left:4px solid var(--red);color:white}
+.courseHeading h3{color:white;font-size:23px}
+.courseHeading p{margin:8px 0 0;font-size:16px;line-height:1.52;color:#e0e1e2}
+.crewChapter .lesson>h3 a{text-decoration-color:#c3b9b9;text-underline-offset:4px;text-decoration-thickness:1px}
+.crewChapter .lesson>h3 a:hover,.singleTopic .kicker a{color:#a4141e}
+.crewChapter .lesson>h3 svg{color:#aa1425;width:18px;height:18px;vertical-align:middle;margin-left:9px}
+.singleTopic .lesson{padding-bottom:12px}
+.singleTopic .kicker a{text-underline-offset:4px}
+.examCategory{font-size:16px;margin:24px 0 9px}
+@media(max-width:730px){
+ .study.withTracks{padding-top:18px}
+ .withTracks .catalog{padding-bottom:22px}
+ .tracks{margin-bottom:20px}
+ .tracks a{min-height:46px;font-size:clamp(13px,3.8vw,16px);letter-spacing:0;padding-inline:0}
+ .withTracks .catalog progress{margin-bottom:12px}
+ #indexLinks:not(.expanded)+#trackIndex :is(.bookSource,a:not(.active)){display:none}
+ .courseHeading{padding:17px}
+ .courseHeading h3{font-size:20px}
+ .courseHeading p{font-size:15px}
+}

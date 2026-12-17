@@ -244,7 +244,7 @@ function lessonTables(block){
  ):[]
 }
 function renderTables(block){
- return lessonTables(block).map(({caption,headers,rows,tones})=>{
+ return lessonTables(block).map(({caption,headers,rows,tones,stacked})=>{
   const head=headers.map(h=>'<th scope="col">'+esc(h)+'</th>').join('');
   const body=rows.map((row,i)=>{
    const tone=tones?.[i];
@@ -252,7 +252,7 @@ function renderTables(block){
    const cells=row.slice(1).map((value,j)=>'<td><span aria-hidden="true">'+esc(headers[j+1])+'</span>'+esc(value||'—')+'</td>').join('');
    return '<tr><th scope="row">'+flag+esc(row[0])+'</th>'+cells+'</tr>'
   }).join('');
-  return '<div class="guideTable'+(headers.length>3?' wideTable':'')+'"><table><caption>'+esc(caption)+'</caption><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
+  return '<div class="guideTable'+(headers.length>3||stacked?' wideTable':'')+'"><table><caption>'+esc(caption)+'</caption><thead><tr>'+head+'</tr></thead><tbody>'+body+'</tbody></table></div>'
  }).join('')
 }
 function normalizeStudy(value){
@@ -260,7 +260,7 @@ function normalizeStudy(value){
 }
 function sectionText(s){
  const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
- return normalizeStudy([s.quickLink,...content,...(s.plates||[]).map(p=>p.caption)].join(' '))
+ return normalizeStudy([s.quickLink,s.navTitle,s.category?.title,s.category?.summary,...content,...(s.plates||[]).map(p=>p.caption)].join(' '))
 }
 function chapterText(ch,sections=ch.sections.map(sectionText)){
  return normalizeStudy([courseTitle(ch.id),ch.title,ch.source,ch.lead,...sections].join(' '))
@@ -279,12 +279,12 @@ function chapterSources(sources){
   if(typeof source?.title!=='string'||!source.title.trim()||typeof source.url!=='string')return '';
   let url;
   try{url=new URL(source.url)}catch{return ''}
-  if(url.protocol!=='https:'||url.host!=='community.bistudio.com'||url.username||url.password)return '';
+  if(url.protocol!=='https:'||!['community.bistudio.com','zakon-grif.ru'].includes(url.host)||url.username||url.password)return '';
   return '<li><a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(source.title)+' '+icon('out')+'</a></li>'
  }).join('');
  return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
 }
-function lesson(obj){
+function lesson(obj,single=false,showEnd=true){
  // Keep source emphasis as ranges in plain text. All content is escaped.
  const para=(t='',bold=[])=>{
   if(!t)return '';
@@ -318,9 +318,16 @@ function lesson(obj){
  const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text,b.bold)+
   (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
   renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
- return obj.sections.map((s,i)=>'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+(s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+'<h3>'+esc(s.title)+'</h3>'+para(s.text,s.bold)+rows(s)+renderTables(s)+blocks(s)+sectionTest(obj,s)+'</section>').join('')+
- chapterSources(obj.sources)+
- '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>Раздел прочитан</label>'+testLink(obj)
+ const body=obj.sections.map((s,i)=>{
+  const heading=s.category&&!single?'<div class="courseHeading"><h3>'+esc(s.category.title)+'</h3><p>'+esc(s.category.summary)+'</p></div>':'';
+  const name=obj.track&&!single?studyLink(obj,s)+icon('arrow'):esc(s.title);
+  return heading+'<section class="lesson" tabindex="-1" id="part-'+partId(s,i)+'">'+
+   (s.ranger?'<div class="rangerNote">Ranger · стр. '+esc(s.ranger)+' PDF <span>Пример для Arma 3</span></div>':'')+
+   '<h3>'+name+'</h3>'+para(s.text,s.bold)+rows(s)+renderTables(s)+blocks(s)+chapterSources(s.sources)+sectionTest(obj,s)+'</section>'
+ }).join('');
+ if(!showEnd)return body;
+ return body+chapterSources(obj.sources)+
+  '<label class="check finished"><input type="checkbox" data-mark="read-'+obj.id+'" '+(get('read-'+obj.id)==='1'?'checked':'')+'>'+(obj.track?'Глава прочитана':'Раздел прочитан')+'</label>'+testLink(obj)
 }
 const readingTabs=[['guide','Методичка'],['tests','Тесты']];
 function drawTabs(mode){
@@ -337,32 +344,64 @@ function indexEntry(v,i,list,n){
  const heading=!i||title!==courseTitle(list[i-1].id)?'<div class="bookSource">'+title+'</div>':'';
  return heading+'<a class="'+(n===i?'active':'')+'" '+(n===i?'aria-current="page"':'')+' href="#guide/'+v.id+'"><span>'+pad(i+1)+'</span>'+esc(v.title)+'<span class="complete" hidden>'+icon('tick')+'</span></a>'
 }
-function book(id){
+function trackNavigation(list,obj){
+ const tracks=list.filter(ch=>ch.track);
+ if(!tracks.length)return '';
+ const entry=(id,label,active)=>'<a href="#guide/'+encodeURIComponent(id)+'"'+(active?' aria-current="true"':'')+'>'+esc(label)+'</a>';
+ return '<div class="tracks" role="navigation" aria-label="Программа подготовки">'+
+  entry(list[0].id,'MARSOC',!obj.track)+tracks.map(t=>entry(t.id,t.track,t===obj)).join('')+'</div>'
+}
+function trackIndex(ch,selected){
+ const heading=t=>'<div class="bookSource">'+esc(t)+'</div>';
+ const link=(part,i,label)=>'<a href="#guide/'+encodeURIComponent(ch.id)+part+'"'+
+  (i===selected?' class="active" aria-current="page"':'')+'><span>'+(i<0?icon('arrow'):pad(i+1))+'</span>'+esc(label)+'</a>';
+ return '<div id="trackIndex">'+heading('Общая информация')+link('',-1,'Вся глава · '+ch.track)+
+  ch.sections.map((s,i)=>(s.category?heading(s.category.title):'')+link('/'+partId(s,i),i,s.navTitle||s.title)).join('')+'</div>'
+}
+function topicFooter(ch,i,next){
+ const link=j=>'#guide/'+encodeURIComponent(ch.id)+'/'+partId(ch.sections[j],j);
+ const last=i+1===ch.sections.length;
+ const following=last?(next?'#guide/'+next.id:examsPaused?'#guide':'#tests'):link(i+1);
+ const label=last?(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты'):'Следующая тема';
+ return '<div class="line"><a class="textlink" href="'+(i?link(i-1):'#guide/'+ch.id)+'">'+icon('arrow','reverse')+
+  (i?' Назад':' Ко всей главе')+'</a><a class="btn red" href="'+following+'">'+label+icon('arrow')+'</a></div>'
+}
+function book(id,part){
  const list=guide,n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
- document.title=obj.title+' | RT MARSOC';
+ const selected=obj.track?obj.sections.findIndex((s,i)=>String(partId(s,i))===part):-1;
+ const topic=obj.sections[selected];
+ const category=topic&&obj.sections.slice(0,selected+1).findLast(s=>s.category)?.category;
+ const view=topic?{...obj,sections:[{...topic,part:partId(topic,selected)}]}:obj;
+ const tracks=trackNavigation(list,obj);
+ document.title=(topic?topic.title+' · '+obj.track:obj.title)+' | RT MARSOC';
  const jump=courseBlocks.map(block=>list.find(item=>item.id===block.ids[0])).filter(Boolean)
   .map(first=>'<a href="#guide/'+first.id+'">'+courseTitle(first.id)+icon('arrow')+'</a>').join('');
  reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
   ' На главную</a><h1>Методичка</h1><p>'+(examsPaused?'Все главы доступны для чтения. Приём зачётов временно приостановлен.':'Выберите главу и изучите материал. Ссылки на подтесты находятся под соответствующими темами, а основной тест — в конце главы.')+'</p>'+drawTabs('guide')+'</div></div>'+
-  '<div class="study block"><aside class="catalog"><div class="line"><strong class="label">Содержание</strong><small id="score"></small></div>'+
+  '<div class="study block'+(tracks?' withTracks':'')+'">'+tracks+'<aside class="catalog"><div class="line"><strong class="label">Содержание</strong><small id="score"></small></div>'+
   '<progress id="progress" max="'+list.length+'" aria-label="Прочитано глав"></progress>'+
-  '<div class="courseJump">'+jump+'</div>'+
+  (tracks?'':'<div class="courseJump">'+jump+'</div>')+
   '<label>'+icon('search')+'<input type="search" aria-label="Поиск по главам" id="searchBox" placeholder="Поиск по главам"></label>'+
-  '<div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,n)).join('')+'</div><p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p>'+
+  '<div id="indexLinks">'+list.map((v,i)=>indexEntry(v,i,list,n)).join('')+'</div>'+(obj.track?trackIndex(obj,selected):'')+'<p id="notfound" hidden>Ничего не найдено. Попробуйте другое слово.</p>'+
   '<button class="toggleIndex" aria-expanded="false">'+icon('plus')+' Все разделы</button>'+(examsPaused?'':'<a href="#tests">Все тесты'+icon('arrow')+'</a>')+'</aside>'+
-  '<article tabindex="-1"><div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
-  studyShortcuts(obj)+chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')+lesson(obj)+
+  '<article tabindex="-1"'+(obj.track?' class="crewChapter'+(topic?' singleTopic':'')+'"':'')+'>'+
+  (topic?'<div class="kicker">'+studyLink(obj,null,obj.track)+' <b></b> Тема '+pad(selected+1)+' из '+obj.sections.length+'</div>'+
+   '<h2>'+esc(category?.title||obj.title)+'</h2><div class="summary" aria-hidden="true"></div>':
+   '<div class="kicker">'+courseTitle(obj.id)+' <b></b> Глава '+pad(n+1)+'</div><h2>'+esc(obj.title)+'</h2>'+
+   studyShortcuts(obj)+(obj.track?'<div class="summary"><h3 class="crewIntro">Общая информация</h3><p>'+esc(obj.lead)+'</p></div>':
+   chapterLinks(obj)+(obj.lead?'<p class="summary">'+esc(obj.lead)+'</p>':'<div class="summary" aria-hidden="true"></div>')))+
+  lesson(view,!!topic,!topic||selected===obj.sections.length-1)+
   (obj.id==='lore'?loreLink():'')+
-  '<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
-  '<a class="btn red" href="#'+(next?'guide/'+next.id:examsPaused?'guide':'tests')+'">'+(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты')+icon('arrow')+'</a></div></article></div>';
- window.renderLessonImages(obj);
+  (topic?topicFooter(obj,selected,next):'<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
+  '<a class="btn red" href="#'+(next?'guide/'+next.id:examsPaused?'guide':'tests')+'">'+(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты')+icon('arrow')+'</a></div>')+'</article></div>';
+ window.renderLessonImages(view);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
  const sections=list.map(ch=>ch.sections.map(sectionText));
  const searchText=list.map((ch,i)=>chapterText(ch,sections[i]));
  const isDone=v=>get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
-  $('#progress').value=done;$('#score').textContent=done+' из '+list.length;
+  $('#progress').value=done;$('#score').textContent='Глав прочитано '+done+' из '+list.length;
   links.forEach((a,i)=>a.querySelector('.complete').hidden=!isDone(list[i]))
  }
  score();
@@ -376,7 +415,7 @@ function book(id){
   expand(Boolean(q));
   $$('#indexLinks .sectionHits').forEach(el=>el.remove());
   links.forEach((a,i)=>{
-   a.hidden=!searchText[i].includes(q);
+   a.hidden=q ? !searchText[i].includes(q) : !!(obj.track||list[i].track);
    if(!q||a.hidden)return;
    const ch=list[i],hits=ch.sections.filter((s,j)=>sections[i][j].includes(q));
    hits.sort((x,y)=>Number(normalizeStudy(y.title).includes(q))-Number(normalizeStudy(x.title).includes(q)));
@@ -387,12 +426,14 @@ function book(id){
    while(a?.matches('a[hidden]'))a=a.nextElementSibling;
    label.hidden=!a?.matches('a')
   });
-  $('#notfound').hidden=links.some(a=>!a.hidden)
+  if(obj.track)$('#trackIndex').hidden=!!q;
+  $('#notfound').hidden=!q||links.some(a=>!a.hidden)
  }
  search.oninput=filter;
+ filter();
  $$('.check input').forEach(el=>el.onchange=()=>{put(el.dataset.mark,el.checked?'1':'0');score()});
  if(matchMedia('(min-width:731px)').matches)requestAnimationFrame(()=>{
-  const listEl=$('.catalog'),a=links[n];if(listEl&&a.isConnected&&a.offsetTop+a.offsetHeight>listEl.clientHeight)listEl.scrollTop=a.offsetTop-listEl.clientHeight*.55
+  const listEl=$('.catalog'),a=$('#trackIndex a.active')||links[n];if(listEl&&a.isConnected&&a.offsetTop+a.offsetHeight>listEl.clientHeight)listEl.scrollTop=a.offsetTop-listEl.clientHeight*.55
  })
 }
 let examRounds={};
@@ -471,11 +512,12 @@ function examRow(exam,main=false){
 }
 function examCard(group){
  const parts=group.parts,completed=parts.filter(examPassed).length,role=roleStatus(group,examProgress[group.id]);
+ const categories=new Map(guide.find(c=>c.id===group.id)?.sections.filter(s=>s.category).map(s=>[s.testId,s.category.title]));
  const label=parts.length?'Подтесты · сдано '+completed+' из '+parts.length:'Можно сразу пройти основной тест';
  return '<article class="examGroup"><div class="examAbout"><span class="label">Тема '+pad(examGroups.indexOf(group)+1)+'</span>'+
   '<h3>'+esc(group.title)+'</h3>'+examIntro(group)+examReading(group)+'</div>'+
   '<div class="examList"><div class="examLabel">'+label+'</div>'+
-  parts.map(part=>examRow(part)).join('')+examRow(group,true)+
+  parts.map(part=>(categories.has(part.id)?'<h4 class="examCategory">'+esc(categories.get(part.id))+'</h4>':'')+examRow(part)).join('')+examRow(group,true)+
   (group.roleName?'<p class="examRole">'+(role||'За сдачу основного теста — роль «'+esc(group.roleName)+'» в Discord.')+'</p>':'')+
   '</div></article>'
 }
@@ -768,11 +810,11 @@ function route(){
  }
  if(isBook){
   if(section==='tests'){testPage(id);return}
-  book(id);
+  book(id,part);
   if(scrollToChapter||id){
    requestAnimationFrame(()=>{
     if(!$('.study'))return;
-    const target=section==='guide'&&/^\d+$/.test(part)?document.getElementById('part-'+part):null;
+    const target=section==='guide'&&!$('.singleTopic')&&/^\d+$/.test(part)?document.getElementById('part-'+part):null;
     if(target)target.focus({preventScroll:true});
     const top=(target||$('.study')).getBoundingClientRect().top+window.scrollY-$('header').offsetHeight;
     window.scrollTo({top,behavior:'instant'})})
