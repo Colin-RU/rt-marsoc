@@ -284,3 +284,43 @@ a.examRow:hover,a.examRow:focus-visible{background:#ebe9e3}
  .courseHeading h3{font-size:20px}
  .courseHeading p{font-size:15px}
 }
+/* The diagram stays legible at phone widths, with selectable roles. */
+.roleChart{container-type:inline-size;margin:15px 0 30px;background:white;border:1px solid #d5d3cd;color:#242629}
+.roleChart figcaption{font-size:15px;line-height:1.45;padding:14px 20px;color:#44464b;border-bottom:1px solid #dfded9}
+.roleTree{padding:24px 18px 20px;background-color:#f1f0eb;background-image:linear-gradient(90deg,#36332b09 1px,transparent 1px),linear-gradient(#36332b09 1px,transparent 1px);background-size:22px 22px}
+.roleLead,.roleNodes button{font:600 19px/1.26 var(--cond);text-align:center;position:relative}
+.roleLead{background:#242629;color:#fff;border-left:4px solid var(--red);max-width:76%;width:max-content;margin:auto;padding:12px 30px}
+.roleNodes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:relative;margin-top:40px}
+.roleNodes:before,.roleNodes:after,.roleNodes button:before{content:"";position:absolute;background:#777974}
+.roleNodes:before{height:1px;left:16.667%;right:16.667%;top:-20px}
+.roleNodes:after{top:-40px;left:50%;width:1px;height:20px}
+.roleNodes button:before{top:-21px;height:20px;width:1px;left:50%}
+.roleNodes button{display:flex;flex-direction:column;justify-content:center;align-items:center;margin:0 6px;padding:13px 6px 15px;gap:7px;min-width:0;background:#fff;color:#212326;border:1px solid #c8c8c2}
+.roleNodes button:hover,.roleNodes button[aria-pressed=true]{border-color:#a4141e;color:#a4141e}
+.roleNodes button[aria-pressed=true]{box-shadow:inset 0 -4px #a4141e}
+.roleNodes button:focus-visible{outline:2px solid #a4141e;outline-offset:3px}
+.roleNodes svg{height:40px;width:48px;stroke:#ad1827;fill:none;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.roleDetail{padding:18px 24px 22px;border-top:1px solid #dcdbd5}
+.roleDetail strong{font:600 19px/1.3 var(--cond);color:#981326}
+.roleDetail p{margin:7px 0 0}
+.roleDetail blockquote{margin:13px 0 0;border-left:3px solid #ac1626;background:#f4f3ef;font-size:16px;line-height:1.5;padding:11px 15px}
+@container (max-width:550px){
+ .roleTree{padding:16px 3px 14px}
+ .roleNodes button{margin:0 2px;padding:10px 2px 12px;font-size:clamp(12px,4.2cqw,16px)}
+ .roleNodes button span{min-height:2.52em;display:flex;align-items:center}
+ .roleNodes svg{width:35px;height:30px}
+ .roleLead{font-size:17px;padding:9px 16px}
+ .roleDetail,.roleChart figcaption{padding:13px 14px}
+ .roleDetail blockquote{font-size:15px;padding:8px 11px}
+}
+@container (max-width:415px){
+ .roleTree{padding:14px}
+ .roleLead{width:100%;max-width:none;margin:0}
+ .roleNodes{grid-template-columns:1fr;margin:10px 0 0 17px;gap:8px}
+ .roleNodes:before{display:none}
+ .roleNodes:after{top:-10px;left:-9px;height:calc(100% - 17px)}
+ .roleNodes button:before{height:1px;width:10px;top:50%;left:-10px}
+ .roleNodes button{margin:0;flex-direction:row;justify-content:flex-start;gap:12px;padding:8px 10px;font-size:16px;min-height:54px}
+ .roleNodes button span{min-height:0;text-align:left}
+ .roleNodes button[aria-pressed=true]{box-shadow:inset 4px 0 #a4141e}
+}

@@ -258,8 +258,40 @@ function renderTables(block){
 function normalizeStudy(value){
  return value.toLowerCase().replaceAll('ё','е').replace(/[‐‑‒–—−]/g,'-').replace(/\s+/g,' ').trim()
 }
+function chartText(c){
+ if(!Array.isArray(c?.roles))return [];
+ return [c.lead,c.note,...c.roles.flatMap(r=>[r.title,r.description,r.report])]
+}
+function roleChart(chart){
+ if(!Array.isArray(chart?.roles)||chart.roles.length!==3)return '';
+ const signs={
+  triangle:'M24 5 41 33H7Z',
+  group:'M5 32V13H19V7H29V13H43V32Z',
+  fork:'M8 34Q8 14 29 9M24 5 30 9 27 15M40 34Q40 14 19 9M24 5 18 9 21 15'
+ };
+ const buttons=chart.roles.map(({symbol,title},i)=>
+  '<button type="button" aria-pressed="'+(i===0)+'"><svg aria-hidden="true" viewBox="0 0 48 40"><path d="'+
+  (Object.hasOwn(signs,symbol)?signs[symbol]:signs.group)+'"/></svg><span>'+esc(title)+'</span></button>').join('');
+ const panels=chart.roles.map(({title,description,report},i)=>
+  '<div class="roleDetail"'+(i?' hidden':'')+'><strong>'+esc(title)+'</strong><p>'+esc(description)+'</p>'+
+  (report?'<blockquote>'+esc(report)+'</blockquote>':'')+'</div>').join('');
+ return '<figure class="roleChart"><figcaption>'+esc(chart.note)+'</figcaption><div class="roleTree">'+
+  '<div class="roleLead">'+esc(chart.lead)+'</div><div class="roleNodes" role="group" aria-label="Роли на схеме">'+buttons+
+  '</div></div><div aria-live="polite" aria-atomic="true">'+panels+'</div></figure>'
+}
+function setupRoleCharts(){
+ for(const chart of reading.querySelectorAll('.roleChart')){
+  const buttons=chart.querySelectorAll('.roleNodes button'),panels=chart.querySelectorAll('.roleDetail');
+  buttons.forEach(button=>button.onclick=()=>{
+   buttons.forEach((b,i)=>{
+    b.setAttribute('aria-pressed',String(b===button));
+    panels[i].hidden=b!==button
+   })
+  })
+ }
+}
 function sectionText(s){
- const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
+ const content=[s,...lessonBlocks(s)].flatMap(b=>[b.title,b.text,...(b.items||[]),b.example,...chartText(b.chart),...lessonTables(b).flatMap(t=>[t.caption,...t.headers,...t.rows.flat()])]);
  return normalizeStudy([s.quickLink,s.navTitle,s.category?.title,s.category?.summary,...content,...(s.plates||[]).map(p=>p.caption)].join(' '))
 }
 function chapterText(ch,sections=ch.sections.map(sectionText)){
@@ -279,7 +311,7 @@ function chapterSources(sources){
   if(typeof source?.title!=='string'||!source.title.trim()||typeof source.url!=='string')return '';
   let url;
   try{url=new URL(source.url)}catch{return ''}
-  if(url.protocol!=='https:'||!['community.bistudio.com','zakon-grif.ru'].includes(url.host)||url.username||url.password)return '';
+  if(url.protocol!=='https:'||!['community.bistudio.com','zakon-grif.ru','ace3.acemod.org'].includes(url.host)||url.username||url.password)return '';
   return '<li><a href="'+esc(url.href)+'" target="_blank" rel="noopener noreferrer">'+esc(source.title)+' '+icon('out')+'</a></li>'
  }).join('');
  return links?'<div class="chapterSources"><h3>Первоисточники</h3><ul>'+links+'</ul></div>':''
@@ -317,7 +349,7 @@ function lesson(obj,single=false,showEnd=true){
  };
  const blocks=s=>lessonBlocks(s).map(b=>'<div class="lessonBlock"><h4>'+esc(b.title)+'</h4>'+para(b.text,b.bold)+
   (b.items?.length?'<ul>'+b.items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul>':'')+
-  renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
+  roleChart(b.chart)+renderTables(b)+(b.example?'<div class="lessonExample"><strong>Пример в игре</strong>'+para(b.example)+'</div>':'')+'</div>').join('');
  const body=obj.sections.map((s,i)=>{
   const heading=s.category&&!single?'<div class="courseHeading"><h3>'+esc(s.category.title)+'</h3><p>'+esc(s.category.summary)+'</p></div>':'';
   const name=obj.track&&!single?studyLink(obj,s)+icon('arrow'):esc(s.title);
@@ -394,6 +426,7 @@ function book(id,part){
   (obj.id==='lore'?loreLink():'')+
   (topic?topicFooter(obj,selected,next):'<div class="line">'+(n?'<a class="textlink" href="#guide/'+list[n-1].id+'">'+icon('arrow','reverse')+' Назад</a>':'<a class="textlink" href="#home">На главную</a>')+
   '<a class="btn red" href="#'+(next?'guide/'+next.id:examsPaused?'guide':'tests')+'">'+(next?'Следующая глава':examsPaused?'К началу методички':'Все тесты')+icon('arrow')+'</a></div>')+'</article></div>';
+ setupRoleCharts();
  window.renderLessonImages(view);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
  const sections=list.map(ch=>ch.sections.map(sectionText));
