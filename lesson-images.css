@@ -186,4 +186,29 @@
 .plate-shortcuts button{background:transparent;color:#a4141e;font:600 15px/1.4 var(--body);border:0;cursor:pointer;padding:5px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#cdb4b6}
 .plate-shortcuts button:is(:hover,:focus-visible){text-decoration-color:currentColor}
 .handbook-media{scroll-margin-top:114px}
+.lesson-image.is-loading button{min-height:96px;background:#282c31}
+.lesson-image.is-loading button::after{content:"Загрузка изображения…";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font:500 14px var(--body)}
+.lesson-image.is-loading img,.lesson-image.is-loading svg{visibility:hidden}
+.quizPictures{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;margin:0 0 18px}
+.quizPictures .lesson-image{margin:0;min-width:0}
+.quizPictures .lesson-image button,.quizPictures .quizDiagram{border:1px solid #ffffff3b;background:#fff;cursor:zoom-in}
+.quizPictures .lesson-image img{display:block;width:100%;height:auto;max-height:min(38vh,355px);object-fit:contain;object-position:center;aspect-ratio:auto}
+.quizPictures .lesson-image figcaption{font-size:14px;color:#ddd;margin:6px 0 0}
+.quizPictures .lesson-image:only-child figcaption{display:none}
+.quizPictures .lesson-image svg{width:28px;height:28px;right:6px;bottom:6px;padding:5px}
+.quizPictures .lesson-image.is-loading button{background:#282c31}
+.quizPictures .lesson-image.is-missing button{cursor:pointer;background:#fff}
+.quizPictures .lesson-image button:focus-visible,.quizPictures .quizDiagram:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.quizPictures .quizDiagram{width:100%;margin:0;display:block;padding:0}
+.quizPictures .quizDiagram:after{content:'Увеличить схему';display:block;font:600 14px/1.5 var(--body);padding:4px;color:#a4141e}
+.lesson-viewer .diagramFrame{margin:0;background:#f5f4ef;border:none}
+.lesson-viewer .diagramFrame svg{cursor:zoom-in}
+.lesson-viewer .diagramFrame.is-zoomed svg{cursor:zoom-out;width:max(165%,950px);max-width:none}
+@media(max-width:600px){
+ .quizPictures{gap:8px}
+ .quizPictures:has(figure:nth-child(3)){grid-auto-flow:row;grid-template-columns:1fr}
+ .quizPictures:has(figure:nth-child(3)) img{max-height:160px;background:#222}
+ .quizPictures .lesson-image figcaption{margin-top:3px}
+}
 @media(max-width:640px){.plate-shortcuts strong{flex-basis:100%}.handbook-media{scroll-margin-top:88px}}
+.testpage .answer i{flex:none;white-space:nowrap} .testpage .answer span{min-width:0}

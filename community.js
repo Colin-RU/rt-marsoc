@@ -112,7 +112,7 @@
     void loadLibrary().then(library=>{
       if(auth!==session||!active())return;
       if(library)window.RTStudy?.unlock(library,restored);else window.RTStudy?.failed();
-    });
+    }).catch(()=>{if(auth===session&&active())window.RTStudy?.failed()});
   }
   async function restore(){
     const turn=generation;
@@ -173,14 +173,23 @@
       headers['X-RT-Session']=auth.token;
     }
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
-    const response=await fetch(base+(file?'?upload=1':''),{
-      method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:payload?.action==='logout',
-      signal:AbortSignal.timeout(file?150000:30000),headers,body:file||JSON.stringify(payload)
-    }).catch(e=>{
-      if(file&&e.name==='TimeoutError')throw Error('uploadTimeout');
-      throw e
-    });
-    const data=await response.json().catch(()=>({}));
+    // Bound the complete transfer, including a stalled body after HTTP headers.
+    const control=new AbortController();
+    const timeout=file?150000:['library','illustrations','begin','resume'].includes(payload?.action)?15000:30000;
+    let timer,response,data;
+    try{
+      const deadline=new Promise((_,reject)=>{
+        timer=setTimeout(()=>{
+          reject(file?Error('uploadTimeout'):new DOMException('Время ожидания истекло','TimeoutError'));
+          control.abort();
+        },timeout);
+      });
+      response=await Promise.race([deadline,fetch(base+(file?'?upload=1':''),{
+        method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:payload?.action==='logout',
+        signal:control.signal,headers,body:file||JSON.stringify(payload)
+      })]);
+      data=await Promise.race([deadline,response.json().catch(()=>({}))]);
+    }finally{clearTimeout(timer)}
     if(!guest&&payload?.action!=='logout'){
       if(auth!==session)throw Error('expired');
       const denied=['approval','membership'].includes(data?.error);
@@ -202,12 +211,16 @@
   function unitRequest(section,operation='list',data={}){
     return request({action:'unit',section,operation,data})
   }
-  async function loadLibrary(){
+  function loadLibrary(){
     const session=auth;
-    if(!session)return null;
+    if(!session)return Promise.resolve(null);
+    // Session restoration and route changes can request the same data in one frame.
+    return session.libraryRequest??=fetchLibrary(session).finally(()=>{session.libraryRequest=null});
+  }
+  async function fetchLibrary(session){
     let result;
     try{
-      result=await request({action:'library'});
+      result=await request({action:'library',lazyImages:true});
     }catch(e){
       if(auth===session&&(e.status===401||e.status===403||e.message==='expired'))endSession(true);
       return null;
@@ -222,6 +235,37 @@
       refresh();
     }
     return result.library??null;
+  }
+  // Batch a chapter's images. Reuse earlier downloads only within this login.
+  function lessonAsset(key,retry=false){
+    const session=auth;
+    if(!session||!active())return Promise.resolve(null);
+    const cache=session.assets??=new Map(),old=cache.get(key);
+    if(old&&(old.pending||(!retry&&old.until>Date.now())))return old.promise;
+    const entry={pending:true};
+    entry.promise=new Promise(resolve=>{entry.resolve=resolve});
+    cache.set(key,entry);
+    const queue=session.imageBatch??=new Map();
+    queue.set(key,entry);
+    if(queue.size===1)queueMicrotask(async()=>{
+      session.imageBatch=null;
+      let images={};
+      try{
+        if(session===auth&&active()){
+          const result=await request({action:'illustrations',keys:[...queue.keys()]});
+          if(session===auth&&active())images=result.images||{};
+        }
+      }catch{/* Each affected image has its own retry control. */}
+      finally{
+        for(const [name,item] of queue){
+          const src=Object.hasOwn(images,name)&&typeof images[name]==='string'?images[name]:null;
+          item.pending=false;item.until=Date.now()+3300000;
+          if(!src)cache.delete(name);
+          item.resolve(src);
+        }
+      }
+    });
+    return entry.promise;
   }
   function errorText(e){return e.name==='TimeoutError'?errors.timeout:Object.hasOwn(errors,e.message)?errors[e.message]:errors.service}
   function lock(value){
@@ -561,7 +605,7 @@
     booting=false;updateAccess();route()
   });
   window.RTGallery=Object.freeze({
-    isStaff,active,loadLibrary,unitRequest,ready,openCode,
+    isStaff,active,loadLibrary,lessonAsset,unitRequest,ready,openCode,
     moderate(mediaId){
       if(isStaff()&&typeof mediaId==='string'&&mediaId)decide('delete',mediaId)
     }

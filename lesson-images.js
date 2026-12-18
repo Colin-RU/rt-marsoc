@@ -35,9 +35,15 @@
     viewer.querySelector('span').textContent = caption;
     const frame = viewer.querySelector('.lesson-viewport');
     const scale = viewer.querySelector('.lesson-scale');
-    const image = new Image();
-    image.alt = source.alt;
-    image.src = source.src;
+    const diagram=source.tagName.toLowerCase()==='svg';
+    const image=diagram?source.cloneNode(true):new Image();
+    if(diagram){
+      viewer.setAttribute('aria-label',caption);
+      frame.classList.add('lessonFigure','diagramFrame');
+    }else{
+      image.alt=source.alt;
+      image.src=source.src;
+    }
     frame.append(image);
     function zoom() {
       const enlarged = frame.classList.toggle('is-zoomed');
@@ -53,7 +59,7 @@
     };
     viewer.onclose = () => viewer.remove();
     // Removing the article on route changes also removes its dialog.
-    opener.closest('article').append(viewer);
+    opener.closest('article,.testpage').append(viewer);
     viewer.showModal();
   }
 
@@ -83,27 +89,43 @@
       photo.width = plate.width;
       photo.height = plate.height;
     }
-    photo.loading = plate || ui ? 'lazy' : 'eager';
+    photo.loading = plate?.quiz ? 'eager' : plate || ui ? 'lazy' : 'eager';
+    let timer;
+    function loaded(){
+      clearTimeout(timer);
+      button.disabled=false;
+      wrap.classList.remove('is-loading');
+    }
+    photo.onload=loaded;
     photo.onerror = () => {
+      loaded();
       retry.hidden = false;
       wrap.classList.add('is-missing');
       button.setAttribute('aria-label', 'Загрузить ещё раз. ' + alt);
       button.removeAttribute('aria-haspopup');
     };
-    function load() {
-      const url = window.RT_IMAGES?.[key];
-      if (!url) { photo.onerror(); return; }
+    async function load(again=false) {
+      clearTimeout(timer);
       retry.hidden = true;
       wrap.classList.remove('is-missing');
+      wrap.classList.add('is-loading');
+      button.disabled=true;
+      let url=window.RT_IMAGES?.[key];
+      if(!url&&window.RTGallery?.lessonAsset){
+        try{url=await window.RTGallery.lessonAsset(key,again)}catch{url=null}
+        if(!wrap.isConnected)return;
+      }
+      if (!url) { photo.onerror(); return; }
       button.setAttribute('aria-label', label);
       button.setAttribute('aria-haspopup','dialog');
+      if(plate?.quiz)timer=setTimeout(()=>{if(wrap.isConnected&&!photo.naturalWidth)photo.onerror()},15000);
       photo.src = url;
     }
     button.onclick = async () => {
       if (!retry.hidden) {
         button.disabled = true;
-        try { await window.refreshLessonAssets?.(); }
-        finally { button.disabled = false; if (wrap.isConnected) load(); }
+        try { if(window.RT_IMAGES?.[key]||!window.RTGallery?.lessonAsset)await window.refreshLessonAssets?.(); }
+        finally { if (wrap.isConnected) load(true); }
         return;
       }
       openViewer(button, photo, caption);
@@ -111,6 +133,21 @@
     load();
     return wrap;
   }
+
+  window.addQuizPicture=(box,key,number)=>{
+    const caption=number?'Рисунок '+number:'К вопросу';
+    box.append(figure(key,{quiz:true,caption,alt:number?caption:'Иллюстрация к вопросу'}));
+  };
+  window.addQuizDiagram=(box,svg)=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='lessonFigure quizDiagram';
+    button.setAttribute('aria-label','Увеличить схему');
+    button.setAttribute('aria-haspopup','dialog');
+    button.append(svg);
+    button.onclick=()=>openViewer(button,svg,'Схема к вопросу');
+    box.append(button);
+  };
 
   function plates(section, data, anchor) {
     const layout = layouts.includes(data.layout) ? data.layout : 'diagrams';

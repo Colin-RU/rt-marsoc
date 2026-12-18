@@ -414,7 +414,7 @@ function book(id,part){
  const list=guide,n=Math.max(list.findIndex(v=>v.id===id),0),obj=list[n],next=list[n+1];
  const selected=obj.track?obj.sections.findIndex((s,i)=>String(partId(s,i))===part):-1;
  const topic=obj.sections[selected];
- const category=topic&&obj.sections.slice(0,selected+1).findLast(s=>s.category)?.category;
+ const category=topic&&obj.sections.slice(0,selected+1).reverse().find(s=>s.category)?.category;
  const view=topic?{...obj,sections:[{...topic,part:partId(topic,selected)}]}:obj;
  const tracks=trackNavigation(list,obj);
  document.title=(topic?topic.title+' · '+obj.track:obj.title)+' | RT MARSOC';
@@ -694,14 +694,36 @@ function testPage(id){
    box.innerHTML='<h2 tabindex="-1" id="testSave"></h2><button hidden type="button" class="textlink" id="retryTest">Повторить отправку</button>';
    save(state)
   }else{
-   const [q,options]=questions[i];
+   const [q,options,visuals]=questions[i];
    step.textContent='Вопрос '+(i+1)+' из '+count;
    next.disabled=answers[i]===undefined;
    next.textContent=i===count-1?'Завершить тест':'Следующий вопрос';
    prev.onclick=()=>{state.i--;show()};
    next.onclick=()=>{if(answers[i]!==undefined){state.i++;show()}};
    box.innerHTML='<h2 tabindex="-1">'+esc(q)+'</h2>'+options.map((t,j)=>'<button type="button" class="answer" aria-pressed="'+(answers[i]===j)+'"><i>'+pad(j+1)+'</i><span>'+esc(t)+'</span></button>').join('');
-   const buttons=[...box.querySelectorAll('button')];
+   const buttons=[...box.querySelectorAll('.answer')];
+   if(visuals?.length){
+    const pictures=document.createElement('div');
+    pictures.className='quizPictures';
+    box.querySelector('h2').after(pictures);
+    for(const ref of visuals){
+     if(ref.startsWith('figure:')){
+      const source=guide.find(c=>c.id===group.id)?.sections.find(s=>s.testId===id);
+      const drawing=source?.blocks?.find(b=>b.figure?.ref===ref.slice(7))?.figure;
+      if(drawing){
+       const template=document.createElement('template');
+       template.innerHTML=lessonFigure({...drawing,layers:drawing.layers.filter(([, ,purpose])=>purpose!=='legend')});
+       const svg=template.content.querySelector('svg');
+       svg.setAttribute('aria-label','Иллюстрация к вопросу');
+       svg.querySelectorAll('g').forEach(el=>el.remove());
+       window.addQuizDiagram(pictures,svg)
+      }
+     }else{
+      const [key,number]=ref.split(':');
+      window.addQuizPicture(pictures,key,number)
+     }
+    }
+   }
    buttons.forEach((b,j)=>b.onclick=()=>{
     answers[i]=j;
     buttons.forEach((option,k)=>option.setAttribute('aria-pressed',String(j===k)));
@@ -722,7 +744,8 @@ function pauseExams(){
  quizSessions.clear();examRevision++
 }
 function showLibrary(data){
- if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.tests||!data.images)return false;
+ if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.guide.every(g=>g&&Array.isArray(g.sections))||
+    !data.tests||!data.images||(!data.examsPaused&&(!Array.isArray(data.examGroups)||!data.examGroups.every(e=>e&&Array.isArray(e.parts)))))return false;
  guide=data.guide;window.RT_IMAGES=data.images;
  if(data.examsPaused)pauseExams();
  else{
@@ -747,26 +770,31 @@ const accessNotice=$('#accessNotice');
 const retryStudy=$('#retryStudy');
 function memberNotice(waiting){
  accessNotice.hidden=false;retryStudy.hidden=waiting;
- accessNotice.querySelector('span').textContent=waiting?'Открываем материалы…':'Не удалось загрузить материалы. Проверьте подключение.';
+ accessNotice.querySelector('span').textContent=waiting?'Открываем материалы…':'Материалы не загрузились. Проверьте связь и попробуйте ещё раз.';
 }
 async function recheckLibrary(force=false){
  if(!window.RTGallery||(!force&&(!lastValidated||Date.now()-lastValidated<120000)))return;
  const revision=examRevision;
- const result=await window.RTGallery.loadLibrary();
+ const result=await window.RTGallery.loadLibrary().catch(()=>null);
  if(revision!==examRevision)return;
- if(result){
+ if(result&&Array.isArray(result.guide)&&(result.examsPaused||Array.isArray(result.examGroups))){
   const first=!guide.length,changedAccess=examsPaused!==Boolean(result.examsPaused)||
-   examGroups.map(g=>g.id).join('|')!==(result.examGroups||[]).map(g=>g.id).join('|');
+   examGroups.map(g=>g.id).join('|')!==(result.examGroups||[]).map(g=>g?.id).join('|');
   const update=JSON.stringify(examRounds)!==JSON.stringify(result.rounds||{})||JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
   if(showLibrary(result)){
+   accessNotice.hidden=true;
    if((first||changedAccess)&&studySections.includes(currentSection()))route();
    else if(update&&$('#examIndex'))testCatalogue(true);
-   else if(update&&$('#examClosed'))testPage(location.hash.split('/')[1])
+   else if(update&&$('#examClosed'))testPage(location.hash.split('/')[1]);
+   return
   }
-  accessNotice.hidden=true
- }else if(!guide.length&&window.RTGallery.active())memberNotice(false)
+ }
+ if(!guide.length&&window.RTGallery.active())memberNotice(false)
 }
 window.refreshLessonAssets=()=>recheckLibrary(true);
+window.addEventListener('online',()=>{
+ if(!guide.length&&window.RTGallery?.active()&&studySections.includes(currentSection()))recheckLibrary(true)
+});
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
  restrictedPage,
