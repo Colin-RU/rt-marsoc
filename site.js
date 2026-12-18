@@ -541,7 +541,7 @@ function roleStatus(group,result){
  const name='«'+esc(group.roleName)+'»';
  return result.role==='issued'?'Роль '+name+' выдана в Discord.':
   result.role==='pending'?'Ожидается выдача роли '+name+' в Discord.':
-  result.role==='none'?'Балл сохранён. Чтобы снова получить роль в Discord, сдайте основной тест ещё раз.':''
+  result.role==='none'?'Роли в Discord сейчас нет. Лучший балл сохранён. Для повторной выдачи сдайте основной тест на 80% или выше.':''
 }
 function examLimits(chapters){
  const notes=chapters.filter(c=>c.examLimit).map(c=>esc(c.examLimit));
@@ -553,7 +553,8 @@ function examRow(exam,main=false){
  const title=main?'Основной тест':esc(exam.title);
  const note=waitText(exam.id)?waitText(exam.id):missing.length?'Осталось сдать '+missing.length+' из '+exam.parts.length+' подтестов':
   !open?'Обновите страницу для загрузки вопросов':result?'Лучший балл '+result.score+' из '+result.total:'';
- const state=waitText(exam.id)?'Пауза':passed?'Сдано':!open?'Закрыт':result?'Повторить':'Начать';
+ const retake=main&&passed&&open&&result?.role==='none'&&exam.roleName;
+ const state=waitText(exam.id)?'Пауза':retake?'Пересдать':passed?'Сдано':!open?'Закрыт':result?'Повторить':'Начать';
  const body='<span><strong>'+title+'</strong><small>'+examNeed(exam)+(note?' · '+note:'')+'</small></span>'+
   '<span class="examAction">'+(passed?icon('tick'):'')+state+(open?icon('arrow'):'')+'</span>';
  const classes='examRow'+(main?' examMain':'')+(passed?' passed':'');
