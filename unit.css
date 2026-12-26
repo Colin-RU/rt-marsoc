@@ -44,7 +44,10 @@
 .ru-roster .ru-table th, .ru-roster .ru-table td { text-align:left; vertical-align:middle; padding:18px 12px }
 .ru-roster .ru-table [scope=col] { text-transform:uppercase; font:550 15px/1.18 var(--cond); letter-spacing:.045em; overflow-wrap:normal; padding-block:17px }
 .ru-roster .ru-table [scope=col]:first-child { width:17% }
-.ru-roster .ru-table [scope=col]:nth-child(3), .ru-roster .ru-table [scope=col]:nth-child(6) { width:15% }
+.ru-roster .ru-table [scope=col]:nth-child(2) { width:29% }
+.ru-roster .ru-infantry [scope=col]:nth-child(2) { width:20% }
+.ru-roster .ru-infantry [scope=col]:nth-child(3) { width:12% }
+.ru-roster .ru-infantry [scope=col]:nth-child(6) { width:13% }
 .ru-roster .ru-editable [scope=col]:last-child { width:154px; text-align:center }
 .ru-roster .ru-table [scope=row] { font-weight:650; font-size:15px; padding-left:18px }
 .ru-roster .ru-table tbody tr { border-bottom:1px solid #dededb }
@@ -62,6 +65,17 @@
 .ru-roster .ru-table-empty button { margin-top:14px }
 .ru-roster .ru-field-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 16px }
 .ru-roster .ru-field-grid label { min-width:0 }
+.ru-roster .ru-rank-picker { position:relative; display:block; min-width:0; border:1px solid #c5c6c7; padding:8px 26px 8px 10px; background:white; line-height:1.35; min-height:44px }
+.ru-roster .ru-rank-picker::after { content:""; position:absolute; right:11px; top:calc(50% - 5px); width:7px; height:7px; border:solid #545963; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); pointer-events:none }
+.ru-roster .ru-rank-picker:hover { border-color:#303844 }
+.ru-roster .ru-rank-picker:focus-within { outline:2px solid #181818; outline-offset:-1px }
+.ru-roster .ru-rank-picker select, .ru-roster .ru-form .ru-rank-picker select { position:absolute; inset:0; margin:0; width:100%; height:100%; min-height:0; opacity:0; cursor:pointer }
+.ru-roster .ru-rank-picker select:disabled { cursor:progress }
+.ru-roster .ru-form .ru-rank-picker { margin-top:6px; font-size:16px; font-weight:400; min-height:46px; padding-block:11px; border-color:#b8b8b5 }
+.ru-roster .ru-rank-picker strong, .ru-roster [data-label="Звание"] strong { color:#253e60; font-weight:650 }
+.ru-roster .ru-form .ru-rank-picker strong { margin-right:6px }
+.ru-roster [data-label="Звание"] strong { display:block; margin-bottom:2px }
+.ru-roster [data-label="Звание"] strong + span { font-size:13px; color:#424951 }
 .ru-roster .ru-form .ru-note { margin:16px 0 0 }
 @media (min-width:1001px) and (max-width:1350px) {
   .ru-roster .ru-table [scope=col] { font-size:13px; letter-spacing:.025em; padding-inline:6px }
@@ -209,6 +223,8 @@
   .ru-roster .ru-history>div { grid-template-columns:repeat(3,minmax(0,1fr)) }
   .ru-roster .ru-history>div>span { grid-column:1/-1 }
   .ru-roster .ru-form .ru-results { padding:12px }
+  .ru-roster .ru-table [data-label="Звание"],
+  .ru-roster .ru-table [data-label="Должность"],
   .ru-roster .ru-table [data-label="Допуски"] { grid-column:1/-1 }
 }
 
