@@ -53,6 +53,31 @@
   const clearReview=()=>{if(atReview()) history.replaceState(history.state,'','#gallery')};
   const store=window.RTDevice;
   let generation=0, restoring=null, booting=true;
+  const sessionNotice=id('sessionNotice'), retrySession=id('retrySession'), manualSession=id('manualSession');
+  let recovery='', noticeTimer;
+  function showRecovery(state='',text=''){
+    recovery=state;
+    clearTimeout(noticeTimer);
+    sessionNotice.hidden=!state;
+    retrySession.hidden=state!=='retry';
+    manualSession.hidden=!state||state==='pending';
+    sessionNotice.querySelector('span').textContent=text;
+  }
+  // An explicit choice of account always wins over a late background response.
+  function chooseGuest(){
+    if(active())return;
+    generation++;
+    showRecovery();
+  }
+  // Closing an unused application must leave a way back to the saved account.
+  id('join').addEventListener('close',()=>{
+    const turn=generation;
+    if(main.open||auth)return;
+    void store?.read().then(device=>{
+      if(device&&turn===generation&&!auth&&!main.open&&!id('join').open)
+        showRecovery('retry','На этом устройстве сохранён вход.')
+    }).catch(()=>{})
+  });
   const bus=(()=>{try{return new BroadcastChannel('rt-marsoc-session')}catch{return null}})();
   const validId=value=>/^[1-9]\d{16,19}$/.test(value||'')&&BigInt(value)<18446744073709551616n;
   const activation=()=>/^#activate\/([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.exec(location.hash)?.[1];
@@ -61,12 +86,12 @@
     if(memberAccess)memberAccess.hidden=!signed;
     document.querySelectorAll('[data-join],section.enlist').forEach(el=>{
       el.hidden=signed;
-      el.disabled=booting;
     });
   }
   function stopSession(expired=false,reason='',removeKey=true,remote=false){
     const old=auth;
     generation++;
+    showRecovery();
     if(old&&removeKey&&!remote)void request({action:'logout'}).catch(()=>{});
     if(old?.device&&removeKey&&!remote){
       void store.clear(old.device.id);
@@ -97,6 +122,7 @@
   }
   function accept(result,device,restored=false){
     if(!/^[-a-f0-9]{72}$/.test(result.token||''))throw Error('service');
+    showRecovery();
     const renew=restored&&auth&&auth.device?.id===device?.id;
     const session={token:result.token,device,staff:result.staff===true,canUpload:result.canUpload===true,
       until:Date.now()+Math.min(result.ttl||3600,3600)*1000};
@@ -108,11 +134,7 @@
     }
     auth=session;
     armTimer(session);updateAccess();refresh();
-    window.RTStudy?.loading();
-    void loadLibrary().then(library=>{
-      if(auth!==session||!active())return;
-      if(library)window.RTStudy?.unlock(library,restored);else window.RTStudy?.failed();
-    }).catch(()=>{if(auth===session&&active())window.RTStudy?.failed()});
+    window.RTStudy?.signedIn(restored);
   }
   async function restore(){
     const turn=generation;
@@ -120,26 +142,41 @@
     if(turn!==generation)return;
     if(!device||auth?.device&&device.id!==auth.device.id){
       if(auth?.device)stopSession(false,'',false);
+      else if(recovery)showRecovery('code',errors.expired);
       return;
     }
+    if(!active()){
+      if(recovery)showRecovery('pending','Восстанавливаем вход…');
+      else noticeTimer=setTimeout(()=>showRecovery('pending','Восстанавливаем вход…'),400);
+    }
     try{
-      const first=await request({action:'begin',id:device.id},{guest:true});
+      // Share a single network budget between both steps, including response bodies.
+      const deadline=performance.now()+10000;
+      const first=await request({action:'begin',id:device.id},{guest:true,deadline});
+      if(turn!==generation)return;
       const signature=await store.sign(device,first.nonce);
-      const result=await request({action:'resume',id:device.id,nonce:first.nonce,signature},{guest:true});
+      if(turn!==generation)return;
+      const result=await request({action:'resume',id:device.id,nonce:first.nonce,signature},{guest:true,deadline});
       if(turn!==generation)return;
       const saved=await store.read();
-      if(saved?.id!==device.id||turn!==generation)return;
+      if(turn!==generation)return;
+      if(saved?.id!==device.id){showRecovery();return}
       await store.save(device).catch(()=>{});
       if(turn===generation)accept(result,device,true);
     }catch(e){
       if(turn!==generation)return;
-      if([401,403].includes(e.status)){
+      if((e.status===401&&e.message==='expired')||(e.status===403&&['membership','approval'].includes(e.message))){
         await store.clear(device.id);
-        if(turn===generation&&auth)stopSession(true,errorText(e),false);
+        if(turn!==generation)return;
+        if(auth)stopSession(true,errorText(e),false);
+        else showRecovery('code',errorText(e));
       }else if(active()){
         clearTimeout(expiresTimer);
         expiresTimer=setTimeout(()=>void resume(),Math.min(60000,Math.max(1000,auth.until-Date.now())));
-      }else if(auth)stopSession(true,errors.service,false);
+      }else{
+        if(auth)stopSession(true,'',false);
+        showRecovery('retry',e.message==='rate'?errors.rate:'Не удалось восстановить вход. Повторите попытку без нового кода.');
+      }
     }
   }
   function resume(){
@@ -175,7 +212,8 @@
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
     // Bound the complete transfer, including a stalled body after HTTP headers.
     const control=new AbortController();
-    const timeout=file?150000:['library','illustrations','begin','resume'].includes(payload?.action)?15000:30000;
+    const readOnly=['library','illustrations'].includes(payload?.action)||(payload?.action==='unit'&&payload.operation==='list');
+    const timeout=options.deadline?Math.max(1,options.deadline-performance.now()):file?150000:readOnly?15000:30000;
     let timer,response,data;
     try{
       const deadline=new Promise((_,reject)=>{
@@ -194,7 +232,7 @@
       if(auth!==session)throw Error('expired');
       const denied=['approval','membership'].includes(data?.error);
       if(!active()||response.status===401||data?.error==='expired'||denied||
-          (response.status===403&&['unit','library'].includes(payload?.action))){
+          (response.status===403&&data?.error!=='scope'&&['unit','library'].includes(payload?.action))){
         const reason=denied?errors[data.error]:response.status===403?errors.forbidden:errors.expired;
         endSession(!denied,reason);
         if(denied&&main.open)notice(errors[data.error],true);
@@ -385,8 +423,8 @@
     if(main.open)(ref||who?form.elements.code:form.elements.uid).focus();
   }
   function openCode(uid='',ref=''){
-    if(booting){void ready.then(()=>openCode(uid,ref));return}
     if(active()||busy||main.open||promptBox.open||viewer.open)return;
+    chooseGuest();
     tab='account';login(uid,ref);main.showModal();
     panel.querySelector(ref||validId(uid)?'input[name=code]':'input[name=uid]')?.focus()
   }
@@ -574,9 +612,9 @@
     }finally{update.disabled=false}
   }
   function open(next){
-    if(booting){void ready.then(()=>open(next));return}
     if(busy||promptBox.open||viewer.open||main.open)return;
     if(auth&&!active()){if(auth.device){void resume().then(()=>{if(!active()&&auth)stopSession(true,'',false);open(next)});return}endSession()}
+    if(!auth)chooseGuest();
     tab=next;
     if(active())switchTab(next);else login();
     if(!main.open)main.showModal();
@@ -600,12 +638,21 @@
   promptBox.onclose=()=>{if(!promptBox.open)promptBox.replaceChildren()};
   logout.onclick=()=>{clearReview();tab='upload';endSession()};
   memberAccess?.addEventListener('click',()=>{if(auth)endSession()});
+  retrySession.onclick=async()=>{
+    if(active()||recovery!=='retry')return;
+    const turn=generation;
+    showRecovery('pending','Восстанавливаем вход…');
+    if(restoring)await restoring;
+    if(turn===generation&&!active())void resume()
+  };
+  manualSession.onclick=()=>openCode();
   updateAccess();
   const ready=resume().catch(()=>{}).finally(()=>{
     booting=false;updateAccess();route()
   });
   window.RTGallery=Object.freeze({
-    isStaff,active,loadLibrary,lessonAsset,unitRequest,ready,openCode,
+    isStaff,active,loadLibrary,lessonAsset,unitRequest,ready,openCode,chooseGuest,
+    recovering:()=>recovery==='retry'||recovery==='pending',
     moderate(mediaId){
       if(isStaff()&&typeof mediaId==='string'&&mediaId)decide('delete',mediaId)
     }

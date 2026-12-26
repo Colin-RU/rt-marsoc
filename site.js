@@ -21,7 +21,13 @@ unitToggle.onclick=()=>setUnitMenu(unitToggle.getAttribute('aria-expanded')!=='t
 unitNav.addEventListener('focusout',e=>{if(!unitNav.contains(e.relatedTarget))setUnitMenu(false)});
 document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!unitToggle.contains(e.target))setMenu(false)});
 const film=$('#heroFilm'),motion=$('#motion');
-let stopped=reduce.matches,inFrame=!('IntersectionObserver' in window),blocked=false;
+const connection=navigator.connection;
+let stopped=reduce.matches||connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+let inFrame=!('IntersectionObserver' in window),blocked=false,filmTimer;
+function canPlayFilm(){
+ return slide===0&&!stopped&&inFrame&&!document.hidden&&!$('#homeView').hidden&&!document.querySelector('dialog[open]')&&
+  !restrictedPage()&&(!checkingSession||!location.hash||location.hash==='#home')
+}
 function motionLabel(){
  const running=slide===0&&!film.paused;
  const label=running?'Приостановить фоновое видео':'Включить фоновое видео';
@@ -29,11 +35,17 @@ function motionLabel(){
  motion.title=label;
  motion.querySelector('use').setAttribute('href',running?'#pause':'#play');
 }
-function syncFilm(){
- if(slide!==0||stopped||!inFrame||$('#homeView').hidden||media.open||join.open){
+function syncFilm(immediate=false){
+ clearTimeout(filmTimer);
+ if(!canPlayFilm()){
   film.pause();
   if(slide!==0)film.classList.remove('ready');
  }else if(!blocked&&film.paused){
+  if(immediate!==true&&!film.hasAttribute('src')){
+   filmTimer=setTimeout(()=>syncFilm(true),900);
+   motionLabel();
+   return
+  }
   film.muted=true;
   if(!film.hasAttribute('src'))film.src=film.dataset.src;
   film.play().catch(err=>{
@@ -44,19 +56,21 @@ function syncFilm(){
  motionLabel();
 }
 film.addEventListener('playing',()=>{
- if(slide!==0||stopped||!inFrame||$('#homeView').hidden||media.open||join.open){film.pause();return}
+ if(!canPlayFilm()){film.pause();return}
  film.classList.add('ready');motionLabel()
 });
 film.addEventListener('pause',motionLabel);
 film.addEventListener('error',()=>{film.classList.remove('ready');motion.hidden=true});
 motion.hidden=false;
 if('IntersectionObserver' in window){
- new IntersectionObserver(([entry])=>{inFrame=entry.isIntersecting;syncFilm()}).observe($('.hero'))
+ new IntersectionObserver(([entry])=>{
+  inFrame=entry.isIntersecting&&entry.intersectionRatio>=0.3;syncFilm()
+ },{threshold:[0,0.3]}).observe($('.hero'))
 }
 const dialogObserver=new MutationObserver(syncFilm);
 [media,join].forEach(el=>dialogObserver.observe(el,{attributes:true,attributeFilter:['open']}));
 reduce.addEventListener('change',()=>{stopped=reduce.matches;syncFilm()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){blocked=false;syncFilm()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)blocked=false;syncFilm()});
 window.addEventListener('pageshow',syncFilm);
 function selectScene(index){
  slide=(index+scenes.length)%scenes.length;
@@ -71,7 +85,8 @@ $$('[data-step]').forEach(b=>b.onclick=()=>selectScene(slide+Number(b.dataset.st
 motion.onclick=()=>{
  stopped=slide===0&&!film.paused;
  blocked=false;
- if(slide!==0)selectScene(0);else syncFilm()
+ if(slide!==0)selectScene(0);
+ syncFilm(true)
 };
 function showVideo(full=false){
  player.innerHTML='<video controls playsinline autoplay muted poster="assets/'+(full?'swim':'team')+'.jpg" src="assets/'+(full?'film.mp4':'marsoc.mp4?v=3')+'"></video>'+
@@ -130,6 +145,7 @@ function setJoinError(message='',member=false){
 }
 $$('[data-join]').forEach(b=>b.onclick=()=>{
  if(join.open||window.RTGallery?.active())return;
+ window.RTGallery?.chooseGuest?.();
  if(form.hidden&&!unseenReceipt){
   showReceipt();
   form.elements.uid.value=applicantId
@@ -790,7 +806,7 @@ async function recheckLibrary(force=false){
    return
   }
  }
- if(!guide.length&&window.RTGallery.active())memberNotice(false)
+ if(!guide.length&&window.RTGallery.active()&&studySections.includes(currentSection()))memberNotice(false)
 }
 window.refreshLessonAssets=()=>recheckLibrary(true);
 window.addEventListener('online',()=>{
@@ -799,20 +815,14 @@ window.addEventListener('online',()=>{
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
  restrictedPage,
- loading(){
+ signedIn(restoring){
   if(join.open)join.close();
   applicantId='';form.reset();setJoinError();showReceipt();
   setMemberLinks(true);
-  if(unitSections.includes(currentSection()))route();
-  else if(!checkingSession||restrictedPage())memberNotice(true)
- },
- failed:()=>memberNotice(false),
- unlock(data,restoring=false){
-  if(!showLibrary(data)){memberNotice(false);return}
   accessNotice.hidden=true;
-  if(unitSections.includes(currentSection()))return;
-  if(restrictedPage())route();
-  else if(!restoring&&!document.querySelector('dialog[open]')&&!location.hash.startsWith('#gallery'))location.hash='#guide'
+  if(restrictedPage()){
+   if(!checkingSession)route()
+  }else if(!restoring&&!location.hash.startsWith('#gallery'))location.hash='#guide'
  },
  lock(reason=''){
   window.RTUnit?.close();setMenu(false);
@@ -829,8 +839,11 @@ window.RTStudy=Object.freeze({
   }
  }
 });
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheckLibrary()});
-setInterval(()=>{if(!document.hidden)recheckLibrary()},120000);
+function refreshVisibleStudy(){
+ if(!document.hidden&&studySections.includes(currentSection()))recheckLibrary()
+}
+document.addEventListener('visibilitychange',refreshVisibleStudy);
+setInterval(refreshVisibleStudy,120000);
 let lastRoundCheck=0;
 setInterval(async()=>{
  if(document.hidden||Date.now()-lastRoundCheck<15000||!studySections.includes(currentSection()))return;
@@ -850,10 +863,10 @@ function courseHash(hash){
  if(!studySections.includes(section)||!Object.hasOwn(oldChapters,id))return hash;
  return '#'+section+'/'+oldChapters[id]
 }
-function route(){
- if(checkingSession)return;
+function route(initial=false){
+ if(restrictedPage()&&(checkingSession||window.RTGallery?.recovering()))return;
  window.RTUnit?.close();setMenu(false);
- if(!window.RTGallery?.active())accessNotice.hidden=true;
+ if(!window.RTGallery?.active()||!studySections.includes(currentSection()))accessNotice.hidden=true;
  const current=courseHash(location.hash);
  if(current!==location.hash)history.replaceState(null,'',current);
  const [section,id,part]=location.hash.slice(1).split('/');
@@ -864,7 +877,7 @@ function route(){
   $('#homeView').hidden=false;reading.hidden=true;reading.replaceChildren();syncFilm();
   document.title='Вход | RT MARSOC';
   requestAnimationFrame(()=>{
-   if(!restrictedPage())return;
+   if(!restrictedPage()||window.RTGallery?.recovering())return;
    if(window.RTGallery?.active()){
     if(studySections.includes(currentSection())&&!guide.length){memberNotice(true);recheckLibrary(true)}
    }else if(!document.querySelector('dialog[open]')){
@@ -903,17 +916,19 @@ function route(){
   }else window.scrollTo({top:0,behavior:'instant'})
  }else{
   reading.replaceChildren();document.title='RT MARSOC — Marine Raiders | Arma 3';
-  if(['about','gallery'].includes(section))document.getElementById(section).scrollIntoView({behavior:reduce.matches?'instant':'smooth'});
+  if(['about','gallery'].includes(section))document.getElementById(section).scrollIntoView({behavior:initial===true||reduce.matches?'instant':'smooth'});
   else window.scrollTo({top:0,behavior:'instant'})
  }
 }
 window.addEventListener('hashchange',route);
 if('scrollRestoration'in history)history.scrollRestoration='manual';
 async function startRoute(){
- // Deferred scripts finish before DOMContentLoaded. A saved session may still be restoring.
+ // Public anchors never wait for the account service or scroll again after a slow login.
+ if(!restrictedPage())route(true);
  try{await window.RTGallery?.ready}catch{/* The sign-in dialog remains available to guests. */}
  checkingSession=false;
- route()
+ if(restrictedPage())route(true)
+ else syncFilm()
 }
 if(document.readyState==='complete')startRoute();
 else document.addEventListener('DOMContentLoaded',startRoute,{once:true});
