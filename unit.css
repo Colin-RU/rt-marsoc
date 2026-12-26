@@ -224,6 +224,8 @@
   .ru-roster .ru-history>div>span { grid-column:1/-1 }
   .ru-roster .ru-form .ru-results { padding:12px }
   .ru-roster .ru-table [data-label="Звание"],
+  .ru-roster .ru-table [data-label="Авиагруппа"],
+  .ru-roster .ru-table [data-label="Амфибийная группа"],
   .ru-roster .ru-table [data-label="Должность"],
   .ru-roster .ru-table [data-label="Допуски"] { grid-column:1/-1 }
 }

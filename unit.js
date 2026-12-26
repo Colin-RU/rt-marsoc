@@ -37,6 +37,22 @@
   const players = n => plural(n, 'игрок', 'игрока', 'игроков');
   const marsocId = '1581574326144991252';
   const marsocSquads = ['1-е отделение', '2-е отделение', '3-е отделение'];
+  const crewGroups = new Map([
+    ['1581573919385854084','Авиагруппа'],
+    ['1581704339825631414','Амфибийная группа']
+  ]);
+  // The roster API and Discord notices share one 55-character top-level field.
+  // Only read groups saved for this unit, never old platoons or another unit's group.
+  function crewName(assignment) {
+    const title = crewGroups.get(assignment?.divisionId);
+    const value = assignment?.platoon || '';
+    const prefix = title + ' «';
+    return title && value.startsWith(prefix) && value.endsWith('»') ? value.slice(prefix.length,-1) : '';
+  }
+  function crewFields(unitId,name) {
+    const title = crewGroups.get(unitId);
+    return {platoon:title && name ? title+' «'+name+'»' : '',squad:''};
+  }
   const commandTitles = new Map([
     ['1581379834574143561','Командир роты'],
     ['1581379838835433493','Командир взвода'],
@@ -250,7 +266,9 @@
       const unit = divisionTabs();
       const editable = data.me.manage;
       const infantry = divisionId===marsocId;
-      const columns = ['Игрок','Звание',...(infantry ? ['Взвод','Отделение'] : []),'Должность','Допуски'];
+      const crewTitle = crewGroups.get(divisionId);
+      const unitColumns = infantry ? ['Взвод','Отделение'] : crewTitle ? [crewTitle] : [];
+      const columns = ['Игрок','Звание',...unitColumns,'Должность','Допуски'];
       if (editable) columns.push('Действия');
       const list = [];
       for (const a of assignments.values()) {
@@ -260,23 +278,24 @@
         const rank = ranks.get(a.rankId)?.name || '';
         const quals = data.qualifications.filter(q=>a.qualificationIds.includes(q.id));
         const position = data.positions.find(p=>p.id===a.positionId)?.name || a.position || 'Боец';
-        if (matches(m.id,m.name,rank,unit,...(infantry ? [a.platoon,a.squad] : []),position,...quals.map(q=>q.name))) {
-          list.push({m,a,rank,quals,position,priority:data.positions.findIndex(p=>p.id===a.positionId)});
+        const unitValues = infantry ? [a.platoon,a.squad] : crewTitle ? [crewName(a)] : [];
+        if (matches(m.id,m.name,rank,unit,...unitValues,position,...quals.map(q=>q.name))) {
+          list.push({m,a,rank,unitValues,quals,position,priority:data.positions.findIndex(p=>p.id===a.positionId)});
         }
       }
       const first = (x,y,n) => Number(y.priority===n)-Number(x.priority===n);
-      list.sort((x,y) => first(x,y,0) || (infantry && compare(norm(x.a.platoon),norm(y.a.platoon))) || first(x,y,1)
+      list.sort((x,y) => first(x,y,0) || compare(norm(x.unitValues[0]),norm(y.unitValues[0])) || first(x,y,1)
         || (infantry && compare(norm(x.a.squad),norm(y.a.squad))) || first(x,y,2) || compare(x.m.name,y.m.name));
       const blank = '<span class="ru-blank" aria-label="Не указано">—</span>';
       const text = v => v ? esc(v) : blank;
-      const renderRows = group => group.map(({m,a,rank,quals,position,priority},i) => {
+      const renderRows = group => group.map(({m,a,rank,unitValues,quals,position,priority},i) => {
         const rankCell = editable ? rankPicker(a.rankId, m.id) : rankLabel(rank);
         const cells = [
-          displayName(m.id), rankCell, ...(infantry ? [text(a.platoon),text(a.squad)] : []), text(position),
+          displayName(m.id), rankCell, ...unitValues.map(text), text(position),
           quals.length ? `<div class="ru-badges">${quals.map(badge).join('')}</div>` : blank
         ];
         if (editable) cells.push(action('edit','Редактировать',m.id,'ru-record-edit'));
-        const separate = infantry && i && norm(a.platoon)!==norm(group[i-1].a.platoon);
+        const separate = i && norm(unitValues[0])!==norm(group[i-1].unitValues[0]);
         return `<tr class="${priority>=0?'ru-lead ':''}${separate?'ru-division':''}">${cells.map((v,j) => j
           ? `<td data-label="${columns[j]}">${v}</td>`
           : `<th scope="row" id="ru-player-${esc(m.id)}">${v}</th>`).join('')}</tr>`;
@@ -410,6 +429,13 @@
               <datalist id="ru-platoons"></datalist>
               ${input('Отделение','squad','',55,'list="ru-squads" placeholder="Выберите или укажите своё" autocomplete="off"')}
               <datalist id="ru-squads"></datalist>
+              ${[...crewGroups].map(([key,title])=>`
+                <label class="ru-wide" hidden>${title}
+                  <input type="text" data-crew="${key}" maxlength="${55-title.length-3}" list="ru-crew-${key}"
+                    placeholder="Выберите группу или введите название" autocomplete="off">
+                </label>
+                <datalist id="ru-crew-${key}">${list(data.assignments.filter(a=>a.divisionId===key)
+                  .map(a=>({name:crewName(a)})),'name')}</datalist>`).join('')}
             </div>
             <div class="ru-results"></div>
             <fieldset class="ru-clearances">
@@ -457,6 +483,7 @@
       if (isRoster && !remove) {
         const el = form.elements;
         const boxes = [...form.querySelectorAll('[name="qualificationIds"]')];
+        const crewInputs = form.querySelectorAll('input[data-crew]');
         const validate = () => {
           const adding = boxes.some(b=>b.checked && !item?.qualificationIds.includes(b.value));
           el.confirmed.required = adding;
@@ -466,6 +493,7 @@
         const suggest = () => {
           const infantry = el.divisionId.value===marsocId;
           el.platoon.closest('label').hidden = el.squad.closest('label').hidden = !infantry;
+          for (const field of crewInputs) field.closest('label').hidden = field.dataset.crew!==el.divisionId.value;
           if (!infantry) return;
           const sameUnit = data.assignments.filter(a=>a.divisionId===marsocId);
           const numbers = [1,2,3,4,5,6,7,8,9];
@@ -490,6 +518,7 @@
           if (!item || saved) {
             el.platoon.value = saved?.divisionId===marsocId ? saved.platoon : '';
             el.squad.value = saved?.divisionId===marsocId ? saved.squad : squad;
+            for (const field of crewInputs) field.value = field.dataset.crew===saved?.divisionId ? crewName(saved) : '';
           }
           for (const box of boxes) box.checked = source.qualificationIds.includes(box.value);
           suggest();
@@ -530,7 +559,10 @@
           }
         }
         if (isRoster) {
-          if (fields.divisionId!==marsocId) fields.platoon = fields.squad = '';
+          if (fields.divisionId!==marsocId) {
+            const group = form.querySelector('input[data-crew="' + CSS.escape(fields.divisionId) + '"]');
+            Object.assign(fields,crewFields(fields.divisionId,group?.value.trim()));
+          }
           fields.qualificationIds = new FormData(form).getAll('qualificationIds');
           fields.confirmed = form.elements.confirmed.checked;
         }
@@ -553,8 +585,8 @@
       if (!a || a.divisionId!==divisionId || select.value===a.rankId || (select.value && !ranks.has(select.value))) return;
       const {id,version,positionId,qualificationIds,platoon,squad} = a;
       select.previousElementSibling.innerHTML = rankLabel(ranks.get(select.value)?.name);
-      send('save',{id,version,divisionId,positionId,qualificationIds,rankId:select.value,
-        platoon:divisionId===marsocId ? platoon : '',squad:divisionId===marsocId ? squad : ''},true);
+      const grouping = divisionId===marsocId ? {platoon,squad} : crewFields(divisionId,crewName(a));
+      send('save',{id,version,divisionId,positionId,qualificationIds,rankId:select.value,...grouping},true);
     },{signal});
     host.addEventListener('click', event => {
       const button = event.target.closest('button[data-do]');
