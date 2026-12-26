@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090a0b">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="x-dns-prefetch-control" content="off">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://colin-ru.github.io/rt-marsoc/ https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://colin-ru.github.io/rt-marsoc/ https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery https://zksrecaqanxufvhmyvid.functions.supabase.co/gallery; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>RT MARSOC — Проверка связи</title>
 <style>
@@ -71,10 +71,14 @@ textarea{width:100%;height:130px;padding:10px;font:16px/1.35 Arial,sans-serif}
     </article>
     <article id="post">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h13m-5-5 5 5-5 5M15 3h6v18h-6"/></svg>
-      <div><h2>Запрос как при входе (POST)</h2><output>Ожидает проверки</output></div><small></small>
+      <div><h2>Вход · основной адрес (POST)</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+    <article id="alternate">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h3a3 3 0 0 0 3-3v-2a3 3 0 0 1 3-3h5m-4-4 4 4-4 4M16 3h5v18h-5"/></svg>
+      <div><h2>Вход · второй адрес (POST)</h2><output>Ожидает проверки</output></div><small></small>
     </article>
   </section>
-  <aside>Ответ сервера дольше 2,5 секунды отметим как медленный. Тестовый запрос не выполняет вход и не содержит данных аккаунта. Результаты остаются в браузере.</aside>
+  <aside>Ответ дольше 2,5 секунды считаем медленным. Запросы POST проверяют два адреса одного сервера входа. Они не содержат данных аккаунта. Результаты остаются в браузере.</aside>
   <p id="local" hidden>Из файла браузер скрывает статус ответа сервера. Для проверки POST <a href="https://colin-ru.github.io/rt-marsoc/check.html" target="_blank" rel="noopener noreferrer">откройте проверку на сайте RT</a>.</p>
   <div id="result" hidden>
     <p id="tip" role="status"></p>
@@ -89,11 +93,14 @@ const byId = id => document.getElementById(id);
 const start = byId('start'), manual = byId('manual');
 const config = {credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error'};
 const api = 'https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery';
+const postChecks = [['post', api], ['alternate', 'https://zksrecaqanxufvhmyvid.functions.supabase.co/gallery']];
 const onlineCheck = location.origin === 'https://colin-ru.github.io';
 const timeoutMs = 12000, slowMs = 2500;
 const unavailable = 'Доступно только на сайте RT';
 byId('local').hidden = onlineCheck;
-if (!onlineCheck) byId('post').querySelector('output').textContent = unavailable;
+if (!onlineCheck) {
+  for (const [id] of postChecks) byId(id).querySelector('output').textContent = unavailable;
+}
 
 async function page(signal) {
   const response = await fetch('https://colin-ru.github.io/rt-marsoc/', {...config, signal});
@@ -132,8 +139,8 @@ async function gallery(signal) {
   return data?.ready === true ? ['good', 'Сервер отвечает'] : ['error', 'Неожиданный ответ'];
 }
 
-async function ping(signal) {
-  const response = await fetch(api, {...config, signal, method:'POST',
+async function ping(url, signal) {
+  const response = await fetch(url, {...config, signal, method:'POST',
     headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'ping'})});
   if (!response.ok) return ['error', 'Ответ сервера · HTTP ' + response.status];
   const data = await response.json().catch(() => null);
@@ -181,12 +188,15 @@ async function check(id, test, server = false) {
 
 async function serverChecks() {
   const first = await check('gallery', gallery, true);
-  const [again, post] = await Promise.all([check('repeat', gallery, true), check('post', onlineCheck ? ping : null, true)]);
-  return [first, again, post];
+  const next = await Promise.all([
+    check('repeat', gallery, true),
+    ...postChecks.map(([id, url]) => check(id, onlineCheck ? signal => ping(url, signal) : null, true))
+  ]);
+  return [first, ...next];
 }
 
 function advice(results) {
-  const [, , first, again, post] = results;
+  const [main, image, first, again, post, alternate] = results;
   const failed = results.some(r => r.state === 'error');
   const slow = results.some(r => r.slow);
   let comparison = '';
@@ -195,14 +205,28 @@ function advice(results) {
     comparison = diff === 0 ? 'Оба ответа заняли одинаковое время. '
       : 'Повторный ответ ' + (diff > 0 ? 'быстрее' : 'медленнее') + ' на ' + Math.abs(diff) + ' мс. ';
   }
+  let note = '';
+  if (onlineCheck) {
+    if (post.state === 'error' && alternate.state === 'error') {
+      note = 'Тестовый запрос не прошёл ни по одному адресу. ';
+    } else if (post.state !== 'good' && alternate.state === 'good') {
+      note = (post.slow ? 'Основной адрес ответил медленно. ' : 'Основной адрес не прошёл проверку. ') +
+        'Второй адрес отвечает. При задержке сайт может использовать его автоматически. ';
+    } else if (post.state === 'good' && alternate.state !== 'good') {
+      note = 'Основной адрес отвечает. ' + (alternate.slow ? 'Второй ответил медленно. ' : 'Второй не прошёл проверку. ');
+    } else if (post.slow || alternate.slow) {
+      note = 'Быстрого ответа нет ни по одному адресу. Вход может занять больше времени. ';
+    } else {
+      note = 'Оба адреса приняли тестовый запрос. ';
+    }
+    if ([main, image, first, again].every(r => r.state === 'good') && [post, alternate].some(r => r.state === 'good')) {
+      return note + 'Откройте сайт по ссылке вверху. Если проблема осталась, передайте результат администратору RT.';
+    }
+  }
   if (failed || slow) {
-    const note = post.state === 'error' ? 'Проверить отправку запроса для входа не удалось. '
-      : slow ? 'При такой задержке вход может занять больше времени. ' : '';
     return comparison + note + 'Повторите проверку в другой сети, например через мобильный интернет вместо Wi-Fi. Сравните результаты и передайте их администратору RT.';
   }
-  return onlineCheck
-    ? 'Откройте сайт по ссылке вверху. Если проблема осталась, передайте результат администратору RT.'
-    : 'В файле доступна только часть проверки. Откройте её на сайте RT, чтобы проверить запрос для входа.';
+  return 'В файле доступна только часть проверки. Откройте её на сайте RT, чтобы проверить оба адреса входа.';
 }
 
 start.disabled = false;
@@ -212,7 +236,7 @@ start.onclick = async () => {
   byId('result').hidden = manual.hidden = true;
   byId('notice').textContent = '';
   const began = performance.now();
-  for (const id of onlineCheck ? ['repeat','post'] : ['repeat']) {
+  for (const id of onlineCheck ? ['repeat', ...postChecks.map(([id]) => id)] : ['repeat']) {
     const row = byId(id);
     row.querySelector('output').textContent = 'После первого запроса…';
     row.querySelector('output').dataset.state = '';

@@ -1,6 +1,44 @@
 (() => {
   'use strict';
   const base='https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery';
+  const alternate='https://zksrecaqanxufvhmyvid.functions.supabase.co/gallery';
+  let preferred=base;
+  const post={method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer'};
+  // Both URLs serve the same RT function. Probe with no account data. Switch
+  // at most once, only for reads or a fresh remembered-device handshake.
+  async function withFallback(parent,run){
+    const first=preferred,other=first===base?alternate:base;
+    const attempt=new AbortController(),probe=new AbortController();
+    const stop=()=>{attempt.abort();probe.abort()};
+    if(parent.signal.aborted)throw new DOMException('Отменено','AbortError');
+    parent.signal.addEventListener('abort',stop,{once:true});
+    const switchRoute=Symbol();
+    let timer;
+    const backup=new Promise(resolve=>{
+      timer=setTimeout(async()=>{
+        if(probe.signal.aborted)return;
+        try{
+          const response=await fetch(other,{...post,headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({action:'ping'}),signal:probe.signal});
+          const data=await response.json();
+          if(response.ok&&data.ok===true&&data.ready===true)resolve(switchRoute);
+        }catch{/* Keep waiting for the original request within its deadline. */}
+      },3000);
+    });
+    try{
+      const result=await Promise.race([run(first,attempt),backup]);
+      if(result!==switchRoute)return result;
+    }catch(error){
+      if(!error.connection||parent.signal.aborted)throw error;
+    }finally{
+      clearTimeout(timer);probe.abort();
+      parent.signal.removeEventListener('abort',stop);
+    }
+    attempt.abort();
+    if(parent.signal.aborted)throw new DOMException('Отменено','AbortError');
+    preferred=other;
+    return run(other,parent);
+  }
   const allowed=['image/jpeg','image/png','image/webp','video/mp4','video/webm'];
   const labels={upload:'Загрузить', mine:'Мои материалы', pending:'На проверке'};
   const states={approved:'Опубликовано', pending:'На проверке', rejected:'Отклонено'};
@@ -161,7 +199,6 @@
       reject(new DOMException('Время ожидания истекло','TimeoutError'));
     },{once:true}));
     const wait=operation=>Promise.race([operation,cancelled]);
-    const options={guest:true,deadline,control};
     try{
       device=await wait(store?.read(true));
       if(turn!==generation)return;
@@ -170,14 +207,17 @@
         else if(recovery==='pending')showRecovery();
         return;
       }
-      progress('begin');
-      const first=await wait(request({action:'begin',id:device.id},options));
-      if(turn!==generation)return;
-      progress('sign');
-      const signature=await wait(store.sign(device,first.nonce));
-      if(turn!==generation)return;
-      progress('resume');
-      const result=await wait(request({action:'resume',id:device.id,nonce:first.nonce,signature},options));
+      const result=await wait(withFallback(control,async(endpoint,attempt)=>{
+        const options={guest:true,deadline,control:attempt,endpoint};
+        progress('begin');
+        const first=await request({action:'begin',id:device.id},options);
+        if(turn!==generation||attempt.signal.aborted)return;
+        progress('sign');
+        const signature=await store.sign(device,first.nonce);
+        if(turn!==generation||attempt.signal.aborted)return;
+        progress('resume');
+        return request({action:'resume',id:device.id,nonce:first.nonce,signature},options);
+      }));
       if(turn!==generation)return;
       progress('renew');
       const saved=await wait(store.renew?store.renew(device.id):store.read(true));
@@ -243,7 +283,7 @@
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
     // Bound the complete transfer, including a stalled body after HTTP headers.
     const control=options.control||new AbortController();
-    const readOnly=['library','illustrations'].includes(payload?.action)||(payload?.action==='unit'&&payload.operation==='list');
+    const readOnly=['library','illustrations','public','pending','mine'].includes(payload?.action)||(payload?.action==='unit'&&payload.operation==='list');
     const timeout=options.deadline?Math.max(1,options.deadline-performance.now()):file?150000:readOnly?25000:30000;
     let timer,response,data;
     try{
@@ -253,11 +293,17 @@
           control.abort();
         },timeout);
       });
-      response=await Promise.race([deadline,fetch(base+(file?'?upload=1':''),{
-        method:'POST',credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',keepalive:payload?.action==='logout',
-        signal:control.signal,headers,body:file||JSON.stringify(payload)
-      })]);
-      data=await Promise.race([deadline,response.json().catch(()=>({}))]);
+      const send=async(endpoint,attempt)=>{
+        try{
+          const res=await fetch(endpoint+(file?'?upload=1':''),{...post,keepalive:payload?.action==='logout',
+            signal:attempt.signal,headers,body:file||JSON.stringify(payload)});
+          return [res,await res.json().catch(e=>{if(e instanceof SyntaxError)return {};throw e})];
+        }catch(error){
+          if(attempt.signal.aborted)throw error;
+          throw Object.assign(Error('service'),{connection:true});
+        }
+      };
+      [response,data]=await Promise.race([deadline,readOnly?withFallback(control,send):send(options.endpoint||preferred,control)]);
     }finally{clearTimeout(timer)}
     if(!guest&&payload?.action!=='logout'){
       if(auth!==session)throw Error('expired');
@@ -688,6 +734,7 @@
   });
   window.RTGallery=Object.freeze({
     isStaff,active,loadLibrary,lessonAsset,unitRequest,ready,openCode,chooseGuest,
+    publicGallery:offset=>request({action:'public',offset},{guest:true}),
     recovering:()=>recovery==='retry'||recovery==='pending',
     moderate(mediaId){
       if(isStaff()&&typeof mediaId==='string'&&mediaId)decide('delete',mediaId)

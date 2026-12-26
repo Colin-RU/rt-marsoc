@@ -54,9 +54,9 @@
   const offset=more?loaded:0;
   next.disabled=true;status.textContent='';
   try{
-   const response=await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'public',offset}),signal:AbortSignal.timeout(16000)});
-   const data=await response.json();
-   if(!response.ok||!Array.isArray(data.items))throw Error();
+   const data=window.RTGallery?.publicGallery?await window.RTGallery.publicGallery(offset):
+    await fetch(endpoint,{method:'POST',credentials:'omit',cache:'no-store',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'public',offset}),signal:AbortSignal.timeout(16000)}).then(r=>r.ok?r.json():null);
+   if(!data?.ok||!Array.isArray(data.items))throw Error();
    const fresh=data.items.filter(x=>x.status==='approved'&&typeof x.title==='string'&&typeof x.url==='string'&&x.url.startsWith('https://zksrecaqanxufvhmyvid.supabase.co/storage/v1/object/sign/rt-community/'));
    loaded=offset+data.items.length;
    if(!more)items=[...featured];
