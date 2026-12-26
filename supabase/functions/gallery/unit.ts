@@ -9,7 +9,16 @@ const channel='1557091577430810624'
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
 type Access={uid:string,manage:boolean,staff:boolean,commands?:string[]}
 type Scope={divisionId:string,platoon:string,squad:string,positionId:string}
-type RoleChange={uid:string,from:string,to:string}
+type RoleChange={uid:string,from:string,to:string,add?:string[],remove?:string[]}
+const rosterRoleIDs=new Set([...rankIDs,...divisionIDs,...qualificationIDs])
+function rosterRoles(c:any):string[]{
+  if(!c)return []
+  return [
+    ...(divisionIDs.includes(c.divisionId)?[c.divisionId]:[]),
+    ...(rankIDs.includes(c.rankId)?[c.rankId]:[]),
+    ...qualificationIDs.filter(id=>Array.isArray(c.qualificationIds)&&c.qualificationIds.includes(id))
+  ]
+}
 type Person={id:string,name:string,command:string,rank:string,medals:string[],rankId:string,positionId:string,divisionId:string,qualificationIds:string[],results?:any[]}
 type Role={id:string,name:string,position:number,managed?:boolean}
 const eligible=(m:any,approved:any)=>!m.user.bot&&!m.pending&&m.roles.includes(player)&&
@@ -94,26 +103,37 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
     return {members,byUid,byId,ranks,medals,divisions,positions,qualifications,managers,admins,heldCommands}
   }
 
-  // Only process a transition recorded by an administrator. A delayed job may be
-  // superseded by a later edit. Never grant a stale role or replace unrelated roles.
-  async function syncCommand(tx:any,api:any,change:RoleChange){
-    const {uid,from,to}=change
+  // Recheck the latest assignment before delayed work. Ordinary roster edits
+  // cannot touch command, exam or admin roles, even when retrying old events.
+  async function syncRoster(tx:any,api:any,change:RoleChange){
+    const {uid,from,to,add=[],remove=[]}=change
     if(!/^[1-9]\d{16,19}$/.test(uid)||![from,to].every(id=>id===''||commandIDs.includes(id)))throw Error('Invalid command transition')
+    if(![...add,...remove].every(id=>rosterRoleIDs.has(id)))throw Error('Invalid roster role')
     await tx`select pg_advisory_xact_lock(hashtextextended(${uid},0))`
     const [current]=await tx`select content from private.unit_entries where section='roster' and subject=${uid} and removed_at is null`
-    const desired=commandScope(current?.content)?.positionId||''
+    const desired=new Set(rosterRoles(current?.content))
+    const command=commandScope(current?.content)
+    if(command)desired.add(command.positionId)
     const path='/guilds/'+guild+'/members/'+uid
     const member=await api(path).catch((e:any)=>{if(e.status===404&&e.code===10007)return null;throw e})
     if(!member)return
     if(member.user?.id!==uid||member.user.bot||!Array.isArray(member.roles))throw Error('Invalid member')
-    if(from&&from!==desired&&member.roles.includes(from))
-      await api(path+'/roles/'+from,'DELETE',undefined,'RT | roster command removed')
-    if(!to||to!==desired||member.roles.includes(to)||member.pending)return
+    const held=new Set<string>(member.roles)
+    const deadline=Date.now()+8000
+    const update=async(id:string,method:'PUT'|'DELETE')=>{
+      if(Date.now()>deadline)throw Error('Continue roster sync on next pass')
+      await api(path+'/roles/'+id,method,undefined,'RT | roster '+(method==='PUT'?'assigned':'removed'))
+    }
+    for(const id of new Set([from,...remove])){
+      if(id&&!desired.has(id)&&held.has(id))await update(id,'DELETE')
+    }
+    const missing=[...new Set([to,...add])].filter(id=>id&&desired.has(id)&&!held.has(id))
+    if(!missing.length||member.pending)return
     if(!staffIDs.some((id:string)=>member.roles.includes(id))){
       const [grant]=await tx`select approved_at from private.rt_admissions where uid=${uid}`
       if(!eligible(member,grant?.approved_at))return
     }
-    await api(path+'/roles/'+to,'PUT',undefined,'RT | roster command assigned')
+    for(const id of missing)await update(id,'PUT')
   }
 
   // The existing private outbox retries each operation independently. A received
@@ -125,7 +145,7 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       const {_command,_receipt,...payload}=row.notice
       let receipt=_receipt,pending=_command
       if(_command){
-        try{await syncCommand(tx,api,_command);pending=null}
+        try{await syncRoster(tx,api,_command);pending=null}
         catch{console.warn('RT roster role delivery queued')}
       }
       if(!receipt){
@@ -231,10 +251,13 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
           if(!removing)expect(canEdit(scope,subject!,content),403,'scope')
           const from=prev?.content.positionId||'',to=removing?'':content.positionId
           if(to)expect(commandScope(content),400,'invalid')
-          if(from!==to){
-            expect(user.staff&&(!to||subject!==user.uid),403,'scope')
-            change={uid:subject!,from,to}
-          }
+          const promotion=from!==to
+          if(promotion)expect(user.staff&&(!to||subject!==user.uid),403,'scope')
+          // Repair missing roles on save. Only remove roles explicitly dropped
+          // from this player's previous assignment, never replace the whole list.
+          const add=removing?[]:rosterRoles(content)
+          const remove=rosterRoles(prev?.content).filter(id=>!add.includes(id))
+          change={uid:subject!,from:promotion?from:'',to:promotion?to:'',add,remove}
         }
         const [row]=prev?await tx`update private.unit_entries set subject=${subject},content=${tx.json(content)},version=version+1,
           updated_at=now(),removed_at=case when ${removing} then now() else null end where id=${prev.id} returning id,version`:

@@ -45,6 +45,7 @@ const real=[
   ["940000000000000056","USMC",56],
   ["940000000000000051","Other 51",51],
   ["940000000000000050","🎖 | Award",50],
+  ["940000000000000049","🎓 | Зачёт — HMLA-267",49],
   ["940000000000000000","Other 0",0]
 ].map(([id,name,position])=>({id,name,position,managed:false}))
 const roleAt=n=>{const role=real.find(r=>r.position===n);assert.ok(role);return role.id}
@@ -54,6 +55,7 @@ const staffIDs=[98,99,100].map(roleAt)
 const guild=roleAt(0),player=roleAt(52),usmc=roleAt(56),noviceRole=roleAt(51)
 const positions=[92,91,90].map(roleAt),divisions=[59,58,57].map(roleAt)
 const ranks=idsOf(/^🔰/),qualifications=idsOf(/^🛡/),medals=idsOf(/^🎖/)
+const badge=roleAt(49),rosterRoles=new Set([...positions,...divisions,...ranks,...qualifications])
 assert.deepEqual(divisions.map(r=>labels.get(r)),['MARSOC','4th AABn','HMLA-267'])
 assert.deepEqual(positions.map(r=>labels.get(r)),['Ротный','Взводный','Командир отделения'])
 assert.deepEqual(qualifications.map(r=>labels.get(r).split(' ')[0]),['ENG','MED','MCH','PIL','SUP','HWT','SWT','RIF'])
@@ -67,7 +69,7 @@ const first='970000000000000001',other='970000000000000002',officer='97000000000
 const novice='970000000000000005',pending='970000000000000006',bot='970000000000000007',stranger='970000000000000008'
 const mk=(id,roles)=>({user:{id,username:'Fake'+id.slice(-2),bot:id===bot},nick:'Mock player '+id.slice(-2),roles,
   joined_at:'2026-01-01T10:00:00Z',pending:id===pending})
-const members=[mk(first,[player,usmc,medals[0],ranks.at(-1),divisions[1],eng,med]),mk(other,[player,usmc,...duplicate.map(r=>r.id)]),
+const members=[mk(first,[player,usmc,medals[0],badge,ranks.at(-1),divisions[1],eng,med]),mk(other,[player,usmc,badge,...duplicate.map(r=>r.id)]),
   mk(officer,[player,usmc,positions[0]]),mk(staff,[staffIDs[0]]),mk(novice,[noviceRole]),mk(pending,[player]),mk(bot,[player]),mk(stranger,[player,usmc])]
 const member=uid=>members.find(m=>m.user.id===uid)
 const admissions=new Map(members.filter(m=>![staff,stranger].includes(m.user.id)).map(m=>[m.user.id,'2026-01-02T10:00:00Z']))
@@ -83,7 +85,9 @@ function unknown(msg) { unexpected.push(msg); throw Error(msg) }
 async function discordClient(){
   return async (path,method='GET',body)=>{
     if(method==='POST' && path==='/channels/1557091577430810624/messages'){
-      if('_command' in body||'_receipt' in body)unknown('Internal event metadata sent to Discord')
+      const notice=JSON.stringify(body)
+      if(/"(?:_command|_receipt|uid|add|remove|from|to)":/.test(notice)||roles.some(r=>notice.includes(r.id)))
+        unknown('Internal role IDs or event metadata sent to Discord')
       attempts.push(clone(body))
       if(down) throw Object.assign(Error('Discord is unavailable'),{status:503})
       const message={...clone(body),channel_id:'1557091577430810624',id:String(970000000000010000n+BigInt(delivered.length))}
@@ -103,9 +107,9 @@ async function discordClient(){
     if(method==='PUT'||method==='DELETE'){
       const [,base,g,collection,uid,kind,rid,...trailing]=path.split('/')
       if(base!=='guilds'||g!==guild||collection!=='members'||kind!=='roles'||trailing.length||
-        !positions.includes(rid)||!member(uid))unknown('Invalid role write '+method+' '+path)
+        !rosterRoles.has(rid)||!member(uid))unknown('Invalid role write '+method+' '+path)
       roleCalls.push({method,uid,rid})
-      if(roleDown)throw Object.assign(Error('Role temporarily unavailable'),{status:503})
+      if(roleDown===true||rid===roleDown)throw Object.assign(Error('Role temporarily unavailable'),{status:503})
       const list=new Set(member(uid).roles)
       if(method==='PUT')list.add(rid)
       else list.delete(rid)
@@ -245,6 +249,20 @@ const [company,platoon,squad]=positions
 const [marsoc,aabn,hmla]=divisions
 const crew=(divisionId,letter='А')=>({divisionId,platoon:(divisionId===hmla?'Авиагруппа':'Амфибийная группа')+' «'+letter+'»',squad:''})
 const sameIDs=(actual,expected)=>assert.deepEqual([...actual].sort(),[...expected].sort())
+const commandsSent=()=>roleCalls.filter(c=>positions.includes(c.rid))
+const syncedRoles=data=>[data.divisionId,data.rankId,...data.qualificationIds].filter(Boolean)
+const expectWrites=(offset,uid,add=[],remove=[])=>{
+  const calls=roleCalls.slice(offset)
+  assert.ok(calls.every(call=>call.uid===uid),'A Discord request targeted the wrong member')
+  sameIDs(calls.filter(c=>c.method==='PUT').map(c=>c.rid),add)
+  sameIDs(calls.filter(c=>c.method==='DELETE').map(c=>c.rid),remove)
+}
+const expectChange=(job,uid,add,remove,from='',to='')=>{
+  const plan=job.notice._command
+  assert.deepEqual({uid:plan.uid,from:plan.from,to:plan.to},{uid,from,to})
+  sameIDs(plan.add,add)
+  sameIDs(plan.remove,remove)
+}
 const sameEntry=(actual,expected)=>{
   for (const k of ['id','version','divisionId','positionId','rankId','platoon','squad'])assert.equal(actual[k],expected[k],k)
   sameIDs(actual.qualificationIds,expected.qualificationIds)
@@ -333,14 +351,17 @@ failEvent=false
 assert.equal(entries.size,0);assert.equal(quizReads>0,true)
 console.log('PASS read-only users, forged metadata, old payloads, unapproved additions and cross-category role IDs blocked')
 const originalMembers=clone(members)
+const unrelated=[player,usmc,medals[0],badge]
 let current=await save(staff,base)
 sent(first,'roster');assert.equal(current.notice,'sent')
+assert.equal(current.roleSync,'done')
 assert.equal(current.assignments.length,1);sameEntry(current.assignments[0],{...base,version:1})
 assert.equal(current.members[0].id,idA)
-assert.equal(current.members[0].divisionId,A.divisionId)
-sameIDs(current.members[0].qualificationIds,A.qualificationIds)
 assert.ok(!candidatesFor(current,idA))
-assert.deepEqual(members,originalMembers)
+expectWrites(0,first,[marsoc,rif])
+sameIDs(member(first).roles,[...unrelated,aabn,eng,...syncedRoles(base)])
+assert.deepEqual(members.slice(1),originalMembers.slice(1))
+let cursor=roleCalls.length
 for(const key of ['rankId','positionId','divisionId','qualificationIds'])assert.ok(key in current.members[0])
 checkResults(current,idA,'members')
 checkResults(await list(staff),idA,'members')
@@ -358,23 +379,37 @@ const change={...base,...crew(aabn),version:1,rankId:ranks[1],qualificationIds:[
 await reject(staff,{...change,confirmed:false})
 current=await save(staff,change)
 sameEntry(current.assignments[0],{...change,version:2});sent(first,'roster')
+expectWrites(cursor,first,[ranks[1],pil],[marsoc,base.rankId,rif])
+sameIDs(member(first).roles,[...unrelated,...syncedRoles(change)])
+cursor=roleCalls.length
 await reject(first,{...change,version:2},403)
 await denied(403,other,'roster','delete',{id:idA,version:2})
 const reducing={...change,version:2,qualificationIds:[eng],confirmed:false}
 current=await save(staff,reducing)
 sameEntry(current.assignments[0],{...reducing,version:3})
+expectWrites(cursor,first,[],[med,pil])
+sameIDs(member(first).roles,[...unrelated,...syncedRoles(reducing)])
+cursor=roleCalls.length
 await reject(staff,{...reducing,version:3,qualificationIds:[sup]})
 const all={...change,...crew(hmla),version:3,rankId:'',qualificationIds:[...qualifications]}
 current=await save(staff,all)
 sameEntry(current.assignments[0],{...all,version:4})
 assert.equal((await list(first)).me.manage,false)
-assert.deepEqual(members,originalMembers)
+expectWrites(cursor,first,[hmla,...qualifications.filter(r=>r!==eng)],[aabn,change.rankId])
+sameIDs(member(first).roles,[...unrelated,...syncedRoles(all)])
+cursor=roleCalls.length
 const emptyQual={...all,version:4,qualificationIds:[],confirmed:false}
 current=await save(staff,emptyQual)
 sameEntry(current.assignments[0],{...emptyQual,version:5})
 assert.equal(delivered.length,5);assert.equal(events.size,5)
-assert.equal(roleCalls.length,0,'Rank, group and qualification changes must not change Discord roles')
-console.log('PASS multiple qualifications, swapping, clearing, three divisions, group names and notification target')
+expectWrites(cursor,first,[],qualifications)
+sameIDs(member(first).roles,[...unrelated,hmla])
+cursor=roleCalls.length
+await remove(staff,idA,5)
+expectWrites(cursor,first,[],[hmla])
+sameIDs(member(first).roles,unrelated)
+assert.deepEqual(members.slice(1),originalMembers.slice(1))
+console.log('PASS missing roles only, division and rank replacement, clearing qualifications and preserving unrelated badges')
 
 function reset(){
   assert.deepEqual(unexpected,[])
@@ -410,8 +445,33 @@ const checkRestricted=(view,id)=>{
   assert.ok(!candidatesFor(view,id),'An existing assignment cannot be added again')
 }
 
-// Each of the three staff roles can manage assignments. Changing a title must
-// never overwrite unrelated Discord roles or award a rank/qualification.
+// A simple save repairs Discord-side removals, but does not touch manually
+// granted roles absent from both versions of this assignment.
+reset()
+await appoint(company)
+const recruit={...base,id:idB}
+member(other).roles.push(hmla,ranks[0],eng,medals[0])
+const manual=clone(member(other).roles)
+cursor=roleCalls.length
+await save(officer,recruit)
+expectWrites(cursor,other,syncedRoles(recruit))
+cursor=roleCalls.length
+member(other).roles=member(other).roles.filter(id=>![marsoc,base.rankId,med].includes(id))
+const repaired=await save(officer,{...recruit,version:1,confirmed:false,
+  add:[company,staffIDs[0]],remove:[badge,eng],_command:{uid:other,from:'',to:company}})
+assert.equal(repaired.roleSync,'done')
+expectWrites(cursor,other,[marsoc,base.rankId,med])
+sameIDs(member(other).roles,[...manual,...syncedRoles(recruit)])
+cursor=roleCalls.length
+await save(officer,{...recruit,version:2,confirmed:false})
+expectWrites(cursor,other)
+await remove(officer,idB,3)
+expectWrites(cursor,other,[],syncedRoles(recruit))
+sameIDs(member(other).roles,manual)
+console.log('PASS commander save repairs missing roles, repeated saves are idempotent and removal respects manual grants')
+
+// Each of the three staff roles can manage assignments without overwriting
+// unrelated Discord roles (including badges and lookalikes).
 for(const [i,role] of staffIDs.entries()){
   reset()
   member(staff).roles=[role]
@@ -419,6 +479,8 @@ for(const [i,role] of staffIDs.entries()){
   const result=await save(staff,data)
   sameEntry(assigned(result,idB),{...data,version:1})
   assert.equal(result.roleSync,'done')
+  expectWrites(0,other,[...syncedRoles(data),positions[i]])
+  const beforeRemoval=roleCalls.length
   assert.deepEqual(held(other),[positions[i]])
   assert.equal((await list(other)).me.manage,true)
   sent(other,'roster')
@@ -431,7 +493,8 @@ for(const [i,role] of staffIDs.entries()){
   assert.ok(candidatesFor(cleared,idB))
   assert.equal((await list(other)).me.manage,false)
   assert.deepEqual(member(other).roles,originalOther)
-  assert.deepEqual(roleCalls,[
+  expectWrites(beforeRemoval,other,[],[...syncedRoles(data),positions[i]])
+  assert.deepEqual(commandsSent(),[
     {uid:other,method:'PUT',rid:positions[i]},
     {uid:other,method:'DELETE',rid:positions[i]}
   ])
@@ -493,7 +556,7 @@ for(const divisionId of divisions)for(const positionId of positions){
   const removed=await remove(officer,idA,2)
   assert.ok(!assigned(removed,idA))
   assert.ok(candidatesFor(removed,idA))
-  assert.equal(roleCalls.length,1,'Ordinary edits must not affect command roles')
+  assert.equal(commandsSent().length,1,'Ordinary edits must not affect command roles')
   await save(staff,{...target,...foreign})
   const masked=await list(officer)
   checkRestricted(masked,idA)
@@ -522,7 +585,7 @@ for(const holder of [true,false]){
     await denied('scope',officer,'roster','delete',{id,version:1})
   }
 }
-assert.equal(roleCalls.length,1,'An existing matching role does not need another PUT')
+assert.equal(commandsSent().length,1,'An existing matching command role does not need another PUT')
 console.log('PASS staff and other command positions stay protected even while Discord and roster disagree')
 
 reset()
@@ -552,7 +615,7 @@ member(officer).roles=[player,usmc,squad]
 const transferred=await appoint(platoon,hmla,1)
 assert.equal(transferred.roleSync,'done')
 assert.deepEqual(held(officer),[platoon])
-assert.deepEqual(roleCalls,[
+assert.deepEqual(commandsSent(),[
   {uid:officer,method:'PUT',rid:squad},
   {uid:officer,method:'DELETE',rid:squad},
   {uid:officer,method:'PUT',rid:platoon}
@@ -576,17 +639,18 @@ assert.deepEqual(held(officer),[])
 assert.equal((await list(officer)).me.manage,false)
 const job=[...events.values()][0]
 assert.equal(job.notice._receipt,delivered[0].id)
-assert.deepEqual(job.notice._command,{uid:officer,from:'',to:company})
+expectChange(job,officer,syncedRoles(base),[],'',company)
 assert.equal(job.message_id,null)
 roleDown=false
+cursor=roleCalls.length
 await flush()
-assert.equal(roleCalls.length,1,'Respect the retry delay')
+assert.equal(roleCalls.length,cursor,'Respect the retry delay')
 forceDue();await flush();await flush()
 assert.equal(job.message_id,delivered[0].id)
 assert.deepEqual(held(officer),[company])
 assert.equal((await list(officer)).me.manage,true)
 assert.equal(attempts.length,1,'A role retry must not post twice')
-assert.equal(roleCalls.length,2)
+expectWrites(cursor,officer,[company,...syncedRoles(base)])
 roleDown=true
 const pendingRemove=await remove(staff,idOfficer,1)
 assert.equal(pendingRemove.roleSync,'queued')
@@ -594,8 +658,10 @@ assert.deepEqual(held(officer),[company])
 assert.equal((await list(officer)).me.manage,false,'The site revokes authority before Discord recovers')
 await reject(officer,base,'scope')
 roleDown=false
+cursor=roleCalls.length
 forceDue();await flush()
 assert.deepEqual(held(officer),[])
+expectWrites(cursor,officer,[],[company,...syncedRoles(base)])
 assert.equal(attempts.length,2)
 
 reset()
@@ -605,22 +671,79 @@ assert.equal(delayedNotice.notice,'queued')
 assert.equal(delayedNotice.roleSync,'done')
 assert.deepEqual(held(officer),[squad])
 assert.equal(delivered.length,0)
+cursor=roleCalls.length
 down=false
 forceDue();await flush();await flush()
 sent(officer,'roster')
-assert.equal(roleCalls.length,1,'Retrying a notice cannot apply a role twice')
+assert.equal(roleCalls.length,cursor,'Retrying a notice cannot apply roles twice')
 assert.equal(attempts.length,2)
 assert.equal(attempts[0].nonce,attempts[1].nonce)
 
 reset()
+roleDown=med
+const partial=await save(staff,recruit)
+assert.equal(partial.roleSync,'queued')
+assert.equal(partial.notice,'sent')
+assert.ok(!member(other).roles.includes(med))
+assert.equal(roleCalls.filter(c=>c.rid===med).length,1)
+const missed=syncedRoles(recruit).filter(id=>!member(other).roles.includes(id))
+cursor=roleCalls.length
+roleDown=false
+forceDue();await flush();await flush()
+expectWrites(cursor,other,missed)
+sameIDs(member(other).roles,[...originalOther,...syncedRoles(recruit)])
+assert.equal(attempts.length,1)
+
+reset()
+await save(staff,recruit)
+roleDown=true
+const moved={...change,id:idB}
+const deferred=await save(staff,moved)
+assert.equal(deferred.roleSync,'queued')
+assert.equal(deferred.notice,'sent')
+const staleJob=[...events.values()].at(-1)
+assert.ok(staleJob.notice._receipt)
+sameIDs(staleJob.notice._command.remove,[marsoc,base.rankId,rif])
+assert.ok(staleJob.notice._command.add.includes(moved.rankId))
+assert.equal(staleJob.notice._command.from,'')
+assert.equal(staleJob.notice._command.to,'')
+roleDown=false
+await save(staff,{...recruit,version:2})
+cursor=roleCalls.length
+forceDue();await flush();await flush()
+expectWrites(cursor,other)
+sameIDs(member(other).roles,[...originalOther,...syncedRoles(recruit)])
+assert.equal(attempts.length,3,'Outdated role tasks must not post a second notice')
+console.log('PASS partial sync resumes only missing roles and an obsolete transfer cannot undo the latest assignment')
+
+reset()
+// Pre-deployment jobs have only a title transition. Do not treat them as a
+// request to backfill the entire roster or send another announcement.
+roleDown=true
+await appoint(platoon)
+const legacyJob=[...events.values()][0]
+legacyJob.notice._command={uid:officer,from:'',to:platoon}
+roleDown=false
+cursor=roleCalls.length
+forceDue();await flush()
+expectWrites(cursor,officer,[platoon])
+assert.equal(attempts.length,1)
+member(officer).roles=member(officer).roles.filter(id=>id!==platoon)
+cursor=roleCalls.length
+await appoint(platoon,marsoc,1)
+expectWrites(cursor,officer,syncedRoles(base))
+assert.equal((await list(officer)).me.manage,false,'Re-saving ordinary roles cannot restore a revoked command role')
+reset()
+console.log('PASS command-only jobs from previous deployments and no automatic command escalation')
 roleDown=true
 await appoint(company)
 roleDown=false
 await appoint(platoon,marsoc,1)
 assert.deepEqual(held(officer),[platoon])
+cursor=roleCalls.length
 forceDue();await flush()
 assert.deepEqual(held(officer),[platoon],'A late retry must not restore a superseded role')
-assert.equal(roleCalls.length,2)
+expectWrites(cursor,officer)
 assert.equal(attempts.length,2)
 reset()
 roleDown=true
@@ -628,9 +751,10 @@ await appoint(squad)
 roleDown=false
 const previousApproval=admissions.get(officer)
 admissions.delete(officer)
+cursor=roleCalls.length
 forceDue();await flush()
 assert.deepEqual(held(officer),[],'Do not grant on retry if the player is no longer approved')
-assert.equal(roleCalls.length,1)
+expectWrites(cursor,officer)
 await denied('approval',officer,'roster','list')
 admissions.set(officer,previousApproval)
 reset()
