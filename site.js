@@ -1,4 +1,11 @@
 'use strict';
+// Non-critical styles must never hold up the first paint. Inline handlers
+// are disabled by the content security policy, so activate them here.
+for(const sheet of document.querySelectorAll('link[rel="stylesheet"][media="print"]')){
+ const apply=()=>{sheet.media='all'};
+ sheet.addEventListener('load',apply,{once:true});
+ if(sheet.sheet)apply()
+}
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const icon=(name,cls='')=>'<svg class="'+cls+'" aria-hidden="true"><use href="#'+name+'"/></svg>';
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -22,7 +29,8 @@ unitNav.addEventListener('focusout',e=>{if(!unitNav.contains(e.relatedTarget))se
 document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!unitToggle.contains(e.target))setMenu(false)});
 const film=$('#heroFilm'),motion=$('#motion');
 const connection=navigator.connection;
-let stopped=reduce.matches||connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+const lowBandwidth=()=>connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
+let stopped=reduce.matches||lowBandwidth(),autoReady=false;
 let inFrame=!('IntersectionObserver' in window),blocked=false,filmTimer;
 function canPlayFilm(){
  return slide===0&&!stopped&&inFrame&&!document.hidden&&!$('#homeView').hidden&&!document.querySelector('dialog[open]')&&
@@ -42,6 +50,7 @@ function syncFilm(immediate=false){
   if(slide!==0)film.classList.remove('ready');
  }else if(!blocked&&film.paused){
   if(immediate!==true&&!film.hasAttribute('src')){
+   if(!autoReady){motionLabel();return}
    filmTimer=setTimeout(()=>syncFilm(true),900);
    motionLabel();
    return
@@ -62,6 +71,32 @@ film.addEventListener('playing',()=>{
 film.addEventListener('pause',motionLabel);
 film.addEventListener('error',()=>{film.classList.remove('ready');motion.hidden=true});
 motion.hidden=false;
+// Wait for the first screen before starting the background transfer.
+// The play button is available even when automatic playback is skipped.
+function enableAutoplay(){
+ autoReady=performance.now()<3000&&!lowBandwidth();
+ syncFilm()
+}
+if(document.readyState==='complete')queueMicrotask(enableAutoplay);
+else window.addEventListener('load',enableAutoplay,{once:true});
+// Native lazy loading can request images several screens down on a slow link.
+// Wait until each section approaches the viewport before starting its transfer.
+function showArtwork(element){
+ element.classList.add('in-view');
+ for(const image of element.querySelectorAll('img[data-preview]')){
+  image.src=image.dataset.preview;
+  delete image.dataset.preview
+ }
+}
+const artwork=$$('.enlist, .about-image, .tile');
+if('IntersectionObserver' in window){
+ const nearby=new IntersectionObserver((entries,observer)=>{
+  for(const entry of entries)if(entry.isIntersecting){
+   showArtwork(entry.target);observer.unobserve(entry.target)
+  }
+ },{rootMargin:'64px'});
+ artwork.forEach(element=>nearby.observe(element))
+}else artwork.forEach(showArtwork);
 if('IntersectionObserver' in window){
  new IntersectionObserver(([entry])=>{
   inFrame=entry.isIntersecting&&entry.intersectionRatio>=0.3;syncFilm()
@@ -69,14 +104,17 @@ if('IntersectionObserver' in window){
 }
 const dialogObserver=new MutationObserver(syncFilm);
 [media,join].forEach(el=>dialogObserver.observe(el,{attributes:true,attributeFilter:['open']}));
-reduce.addEventListener('change',()=>{stopped=reduce.matches;syncFilm()});
+reduce.addEventListener('change',()=>{stopped=reduce.matches||lowBandwidth();syncFilm()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)blocked=false;syncFilm()});
 window.addEventListener('pageshow',syncFilm);
 function selectScene(index){
  slide=(index+scenes.length)%scenes.length;
  const next=scenes[slide],img=$('#scene');
  img.classList.remove('changed');img.alt=captions[next];
- img.onload=()=>img.classList.add('changed');img.src='assets/'+next+'.jpg';
+ img.onload=()=>img.classList.add('changed');
+ const small=img.parentElement.querySelector('source');
+ if(small)small.media=next==='hero'?'(max-width: 700px)':'not all';
+ img.src=next==='jump'?'assets/jump.jpg':'assets/home/'+next+'.webp';
  $('#num').textContent=pad(slide+1);
  $('#position').style.width=(slide+1)*25+'%';
  syncFilm();

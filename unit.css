@@ -1,9 +1,9 @@
 /* Player area. All selectors stay under the unit module. */
 .ru-unit { --ru-muted:#53565b; --ru-wine:#9c1422; min-width:0; overflow-wrap:anywhere }
 .ru-unit .ru-cover { padding:clamp(30px,3.8vw,60px) 0 0 }
-.ru-unit .ru-cover::before { background:linear-gradient(95deg,#080a0ef7,#090b10bc 52%,#090b0f38),url(assets/team.jpg) center 42% / cover }
-.ru-awards .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/coast.jpg) }
-.ru-reports .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/hangar.jpg) }
+.ru-unit .ru-cover::before { background:linear-gradient(95deg,#080a0ef7,#090b10bc 52%,#090b0f38),url(assets/home/team.webp) center 42% / cover }
+.ru-awards .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/home/coast.webp) }
+.ru-reports .ru-cover::before { background-image:linear-gradient(95deg,#080a0efa,#090b10bf 52%,#090b0f42),url(assets/home/hangar.webp) }
 .ru-unit .kicker { font-size:13px; margin-bottom:15px }
 .ru-unit .ru-cover h1 { font-size:clamp(36px,5.25vw,78px); line-height:1.15; letter-spacing:-.018em; text-wrap:balance }
 .ru-unit .ru-cover h1:focus { outline:none }
