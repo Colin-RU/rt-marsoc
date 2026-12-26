@@ -865,6 +865,10 @@ function courseHash(hash){
 }
 function route(initial=false){
  if(restrictedPage()&&(checkingSession||window.RTGallery?.recovering()))return;
+ // A queued hashchange can arrive after session restoration has opened the same list.
+ const targetUnit=currentSection();
+ if(unitSections.includes(targetUnit)&&window.RTGallery?.active()&&!reading.hidden&&
+    reading.querySelector('.ru-unit.ru-'+targetUnit)){setMenu(false);return}
  window.RTUnit?.close();setMenu(false);
  if(!window.RTGallery?.active()||!studySections.includes(currentSection()))accessNotice.hidden=true;
  const current=courseHash(location.hash);
