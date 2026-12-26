@@ -168,6 +168,7 @@
         const saved = quickRank ? 'Звание сохранено.' : isRoster ? (operation==='delete' ? 'Игрок выписан.' : payload.version ? 'Назначение обновлено.' : 'Игрок добавлен в состав.')
           : operation==='delete' ? 'Запись удалена.' : 'Изменения сохранены.';
         const roleStatus = data.roleSync==='done' ? ' Роли в Discord обновлены.' :
+          data.roleSync==='skipped' ? ' Роли не удалось обновить. Проверьте, что игрок на сервере Discord и его заявка одобрена.' :
           data.roleSync==='queued' ? ' Обновление ролей в Discord в очереди. Бот повторит попытку.' : '';
         announce(read ? '' : saved + roleStatus +
           (data.notice==='queued' ? ' Уведомление в Discord ожидает отправки.' :
@@ -248,11 +249,11 @@
       if (!data.me.manage) return 'Чтобы получить допуск или перевестись, обратитесь к своему командиру.';
       if (data.me.staff) return 'Звание в таблице сохраняется сразу. '+commandNote;
       const scope = data.me.scope;
-      if (!scope) return 'Редактировать назначения командиров может только RT Team.';
+      if (!scope) return 'Редактировать назначения командиров может только администрация.';
       const unit = data.divisions.find(d=>d.id===scope.divisionId)?.name;
       const area = [unit,needsGroup(scope.positionId) && scope.platoon,
         needsSquad(scope.positionId,scope.divisionId) && scope.squad].filter(Boolean).join(' · ');
-      return area+'. Вы можете редактировать бойцов своего состава. Звание сохраняется сразу. Командиров назначает RT Team.';
+      return area+'. Вы можете редактировать бойцов своего состава. Звание сохраняется сразу. '+roleNote+' Командиров назначает администрация.';
     }
     function canAdd(squad='') {
       const {manage,staff,scope} = data.me;
