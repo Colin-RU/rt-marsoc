@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#090a0b">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="x-dns-prefetch-control" content="off">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://colin-ru.github.io/rt-marsoc/ https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://colin-ru.github.io/rt-marsoc/ https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
 <title>RT MARSOC — Проверка связи</title>
 <style>
@@ -26,7 +26,7 @@ button:hover{background:#a71422}
 button:disabled{background:#55585d;cursor:wait}
 button:focus-visible,a:focus-visible{outline:3px solid #2c83d9;outline-offset:3px}
 section{margin:26px 0 16px;border-top:2px solid #131416}
-article{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid #c6c6bf}
+article{display:flex;align-items:center;gap:14px;padding:14px 0;border-bottom:1px solid #c6c6bf}
 article div{flex:1}
 h2{font-size:18px;line-height:1.3;margin:0 0 4px}
 small,output,aside,#notice{color:#55585d;font-size:15px}
@@ -49,7 +49,7 @@ textarea{width:100%;height:130px;padding:10px;font:16px/1.35 Arial,sans-serif}
 </div></header>
 <main>
   <h1>Проверка связи</h1>
-  <p>Если вместо сайта виден белый экран, запустите проверку в том же браузере. Она займёт до 12 секунд. Вход не нужен.</p>
+  <p>Если сайт не открывается или вход занимает много времени, запустите проверку в том же браузере. На каждый запрос даём до 12 секунд, на всю проверку — до 24 секунд.</p>
   <button id="start" type="button" disabled>Проверить связь</button>
   <noscript><p>Для проверки откройте файл в браузере с включённым JavaScript.</p></noscript>
   <section aria-label="Результаты" aria-live="polite">
@@ -63,12 +63,21 @@ textarea{width:100%;height:130px;padding:10px;font:16px/1.35 Arial,sans-serif}
     </article>
     <article id="gallery">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h2M6 17.5h2"/></svg>
-      <div><h2>Сервер входа</h2><output>Ожидает проверки</output></div><small></small>
+      <div><h2>Сервер входа · первый запрос</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+    <article id="repeat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>
+      <div><h2>Сервер входа · повторный запрос</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+    <article id="post">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h13m-5-5 5 5-5 5M15 3h6v18h-6"/></svg>
+      <div><h2>Запрос как при входе (POST)</h2><output>Ожидает проверки</output></div><small></small>
     </article>
   </section>
-  <aside>Проверяем только связь с сервером входа. Если браузер скрыл статус ответа, подтвердить его содержимое нельзя. Результат можно скопировать и передать администратору RT.</aside>
+  <aside>Ответ сервера дольше 2,5 секунды отметим как медленный. Тестовый запрос не выполняет вход и не содержит данных аккаунта. Результаты остаются в браузере.</aside>
+  <p id="local" hidden>Из файла браузер скрывает статус ответа сервера. Для проверки POST <a href="https://colin-ru.github.io/rt-marsoc/check.html" target="_blank" rel="noopener noreferrer">откройте проверку на сайте RT</a>.</p>
   <div id="result" hidden>
-    <p id="tip"></p>
+    <p id="tip" role="status"></p>
     <button id="copy" type="button">Скопировать результат</button>
     <span role="status" id="notice"></span>
     <textarea id="manual" aria-label="Текст для копирования" hidden readonly></textarea>
@@ -79,6 +88,12 @@ textarea{width:100%;height:130px;padding:10px;font:16px/1.35 Arial,sans-serif}
 const byId = id => document.getElementById(id);
 const start = byId('start'), manual = byId('manual');
 const config = {credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error'};
+const api = 'https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery';
+const onlineCheck = location.origin === 'https://colin-ru.github.io';
+const timeoutMs = 12000, slowMs = 2500;
+const unavailable = 'Доступно только на сайте RT';
+byId('local').hidden = onlineCheck;
+if (!onlineCheck) byId('post').querySelector('output').textContent = unavailable;
 
 async function page(signal) {
   const response = await fetch('https://colin-ru.github.io/rt-marsoc/', {...config, signal});
@@ -106,23 +121,30 @@ async function photo(signal) {
 }
 
 async function gallery(signal) {
-  const request = mode => fetch('https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health',
-    {...config, mode, redirect:mode === 'no-cors' ? 'follow' : 'error', signal});
-  let response;
-  try {
-    response = await request('cors');
-  } catch (error) {
-    if (signal.aborted) throw error;
-    response = await request('no-cors');
-  }
+  // One request per measurement. A local file cannot read the API's CORS response.
+  const response = await fetch(api + '/health', onlineCheck
+    ? {...config, signal}
+    : {...config, mode:'no-cors', redirect:'follow', signal});
   if (response.type === 'opaque' || !response.status)
-    return ['info', 'Ответ получен, код скрыт браузером'];
+    return ['info', 'Ответ получен, статус скрыт'];
   if (!response.ok) return ['error', 'Ответ сервера · HTTP ' + response.status];
-  return (await response.json()).ready === true ? ['good','Сервер отвечает'] : ['error','Неожиданный ответ'];
+  const data = await response.json().catch(() => null);
+  return data?.ready === true ? ['good', 'Сервер отвечает'] : ['error', 'Неожиданный ответ'];
 }
 
-async function check(id, test) {
+async function ping(signal) {
+  const response = await fetch(api, {...config, signal, method:'POST',
+    headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'ping'})});
+  if (!response.ok) return ['error', 'Ответ сервера · HTTP ' + response.status];
+  const data = await response.json().catch(() => null);
+  return data?.ok === true && data.ready === true
+    ? ['good', 'Тестовый запрос прошёл'] : ['error', 'Неожиданный ответ'];
+}
+
+async function check(id, test, server = false) {
   const row = byId(id), output = row.querySelector('output'), time = row.querySelector('small');
+  const label = row.querySelector('h2').textContent;
+  if (!test) return {state:'skip', line:label + ' — ' + unavailable};
   const controller = new AbortController();
   const began = performance.now();
   output.dataset.state = '';
@@ -131,9 +153,9 @@ async function check(id, test) {
   let timer;
   const timeout = new Promise(resolve => {
     timer = setTimeout(() => {
-      resolve(['error', 'Время ожидания истекло']);
+      resolve(['error', 'Нет ответа за 12 секунд']);
       controller.abort();
-    }, 12000);
+    }, timeoutMs);
   });
   let outcome;
   try {
@@ -143,12 +165,44 @@ async function check(id, test) {
   } finally {
     clearTimeout(timer);
   }
-  const [state, message] = outcome;
-  const elapsed = Math.round(performance.now() - began) + ' мс';
+  let [state, message] = outcome;
+  const ms = Math.round(performance.now() - began);
+  const slow = server && state !== 'error' && ms > slowMs;
+  if (slow) {
+    message = state === 'info' ? 'Медленный ответ, статус скрыт' : 'Медленный ответ';
+    state = 'info';
+  }
+  const elapsed = ms + ' мс';
   output.dataset.state = state;
   output.textContent = message;
   time.textContent = elapsed;
-  return {state, line: row.querySelector('h2').textContent + ' — ' + message + ' (' + elapsed + ')'};
+  return {state, slow, ms, line:label + ' — ' + message + ' (' + elapsed + ')'};
+}
+
+async function serverChecks() {
+  const first = await check('gallery', gallery, true);
+  const [again, post] = await Promise.all([check('repeat', gallery, true), check('post', onlineCheck ? ping : null, true)]);
+  return [first, again, post];
+}
+
+function advice(results) {
+  const [, , first, again, post] = results;
+  const failed = results.some(r => r.state === 'error');
+  const slow = results.some(r => r.slow);
+  let comparison = '';
+  if ((first.slow || again.slow) && first.state !== 'error' && again.state !== 'error') {
+    const diff = first.ms - again.ms;
+    comparison = diff === 0 ? 'Оба ответа заняли одинаковое время. '
+      : 'Повторный ответ ' + (diff > 0 ? 'быстрее' : 'медленнее') + ' на ' + Math.abs(diff) + ' мс. ';
+  }
+  if (failed || slow) {
+    const note = post.state === 'error' ? 'Проверить отправку запроса для входа не удалось. '
+      : slow ? 'При такой задержке вход может занять больше времени. ' : '';
+    return comparison + note + 'Повторите проверку в другой сети, например через мобильный интернет вместо Wi-Fi. Сравните результаты и передайте их администратору RT.';
+  }
+  return onlineCheck
+    ? 'Откройте сайт по ссылке вверху. Если проблема осталась, передайте результат администратору RT.'
+    : 'В файле доступна только часть проверки. Откройте её на сайте RT, чтобы проверить запрос для входа.';
 }
 
 start.disabled = false;
@@ -157,11 +211,18 @@ start.onclick = async () => {
   start.textContent = 'Проверяем связь…';
   byId('result').hidden = manual.hidden = true;
   byId('notice').textContent = '';
-  const results = await Promise.all([check('page', page), check('home', photo), check('gallery', gallery)]);
-  manual.value = ['RT MARSOC — проверка связи', ...results.map(r => r.line)].join('\n');
-  byId('tip').textContent = results.some(r => r.state === 'error')
-    ? 'Сохраните результат и повторите проверку через другую сеть, например через мобильный интернет вместо Wi-Fi.'
-    : 'Откройте сайт по ссылке вверху. Если экран по-прежнему белый, передайте результат администратору RT.';
+  const began = performance.now();
+  for (const id of onlineCheck ? ['repeat','post'] : ['repeat']) {
+    const row = byId(id);
+    row.querySelector('output').textContent = 'После первого запроса…';
+    row.querySelector('output').dataset.state = '';
+    row.querySelector('small').textContent = '';
+  }
+  const [main, image, server] = await Promise.all([check('page', page), check('home', photo), serverChecks()]);
+  const results = [main, image, ...server];
+  const total = 'Проверка заняла ' + Math.round(performance.now() - began) + ' мс.';
+  manual.value = ['RT MARSOC — проверка связи', ...results.map(r => r.line), total].join('\n');
+  byId('tip').textContent = total + ' ' + advice(results);
   byId('result').hidden = false;
   start.textContent = 'Проверить ещё раз';
   start.disabled = false;

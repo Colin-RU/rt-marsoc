@@ -63,6 +63,18 @@
     viewer.showModal();
   }
 
+  // Start nearby figures together so lessonAsset can batch their keys in one request.
+  const pending = new WeakMap();
+  const nearby = typeof IntersectionObserver === 'function' && new IntersectionObserver((entries, observer) => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting && target.isConnected) continue;
+      observer.unobserve(target);
+      const load = pending.get(target);
+      pending.delete(target);
+      if (target.isConnected) load?.();
+    }
+  }, {rootMargin:'1000px 0px'});
+
   const layouts = ['ranks','photos','diagrams','gestures','emblem','pairs'];
   function figure(key, plate) {
     const [caption, alt] = plate ? [plate.caption, plate.alt || plate.caption] : pictures[key];
@@ -89,7 +101,8 @@
       photo.width = plate.width;
       photo.height = plate.height;
     }
-    photo.loading = plate?.quiz ? 'eager' : plate || ui ? 'lazy' : 'eager';
+    const defer = nearby && !plate?.quiz && !window.RT_IMAGES?.[key] && window.RTGallery?.lessonAsset;
+    photo.loading = defer || plate?.quiz ? 'eager' : plate || ui ? 'lazy' : 'eager';
     let timer;
     function loaded(){
       clearTimeout(timer);
@@ -130,7 +143,12 @@
       }
       openViewer(button, photo, caption);
     };
-    load();
+    if (defer) {
+      button.disabled = true;
+      wrap.classList.add('is-loading');
+      pending.set(wrap, load);
+      nearby.observe(wrap);
+    } else load();
     return wrap;
   }
 
@@ -193,6 +211,7 @@
     const article = document.querySelector('.study article');
     const summary = article?.querySelector('.summary');
     if (!summary || article.querySelector('.lesson-image')) return;
+    if (nearby) nearby.disconnect();
     const shortcuts = document.createElement('div');
     shortcuts.setAttribute('role','group');
     shortcuts.className = 'plate-shortcuts';
@@ -215,7 +234,9 @@
         jump.type = 'button';
         jump.textContent = data.shortcut || data.plateTitle || data.title;
         jump.onclick = () => {
-          group.querySelector('button').focus({preventScroll:true});
+          const button = group.querySelector('button');
+          if (button.disabled) group.tabIndex = -1;
+          (button.disabled ? group : button).focus({preventScroll:true});
           group.scrollIntoView({block:'start'});
         };
         shortcuts.append(jump);

@@ -145,7 +145,10 @@
       if (busy || !active()) return;
       const read = operation==='list';
       setBusy(true);
-      if (read) announce('Обновляем список…');
+      const slow = read ? setTimeout(() => {
+        if (active()) announce('Ответ задерживается. Ждём список игроков и данные раздела…');
+      },4500) : null;
+      if (read) announce(isRoster ? 'Загружаем состав и назначения игроков…' : 'Обновляем список…');
       else if (quickRank) announce('Сохраняем звание…');
       else $('.ru-feedback').textContent = 'Сохраняем изменения…';
       try {
@@ -177,7 +180,8 @@
         if (!read && !quickRank) status.scrollIntoView({block:'nearest'});
       } catch (error) {
         if (!active()) return;
-        const text = Object.hasOwn(errors,error.message) ? errors[error.message] : errors.service;
+        const text = read && error.name==='TimeoutError' ? 'Не удалось загрузить список за 25 секунд. Вход сохранён. Повторите попытку.' :
+          Object.hasOwn(errors,error.message) ? errors[error.message] : errors.service;
         if (['membership','expired','forbidden'].includes(error.message)) {
           if (dialog.open) dialog.close();
           data = members = assignments = ranks = medals = null;
@@ -195,6 +199,7 @@
           if (!data) feed.innerHTML = action('reload','Попробовать снова');
         }
       } finally {
+        clearTimeout(slow);
         if (active()) {
           setBusy(false);
           if (quickRank) feed.querySelector(`[data-rank="${CSS.escape(payload.id)}"]`)?.focus({preventScroll:true});

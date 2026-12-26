@@ -31,10 +31,10 @@ const film=$('#heroFilm'),motion=$('#motion');
 const connection=navigator.connection;
 const lowBandwidth=()=>connection?.saveData||['slow-2g','2g','3g'].includes(connection?.effectiveType);
 let stopped=reduce.matches||lowBandwidth(),autoReady=false;
-let inFrame=!('IntersectionObserver' in window),blocked=false,filmTimer;
+let inFrame=!('IntersectionObserver' in window),blocked=false,filmTimer,manualFilm=false;
 function canPlayFilm(){
  return slide===0&&!stopped&&inFrame&&!document.hidden&&!$('#homeView').hidden&&!document.querySelector('dialog[open]')&&
-  !restrictedPage()&&(!checkingSession||!location.hash||location.hash==='#home')
+  !restrictedPage()&&(manualFilm||(!checkingSession&&!window.RTGallery?.recovering()))
 }
 function motionLabel(){
  const running=slide===0&&!film.paused;
@@ -122,6 +122,7 @@ function selectScene(index){
 $$('[data-step]').forEach(b=>b.onclick=()=>selectScene(slide+Number(b.dataset.step)));
 motion.onclick=()=>{
  stopped=slide===0&&!film.paused;
+ manualFilm=!stopped;
  blocked=false;
  if(slide!==0)selectScene(0);
  syncFilm(true)
@@ -495,8 +496,7 @@ function book(id,part){
  setupRoleCharts();
  window.renderLessonImages(view);
  const links=$$('#indexLinks a'),search=$('#searchBox'),exp=$('.toggleIndex');
- const sections=list.map(ch=>ch.sections.map(sectionText));
- const searchText=list.map((ch,i)=>chapterText(ch,sections[i]));
+ let sections,searchText;
  const isDone=v=>get('read-'+v.id)==='1';
  function score(){
   const done=list.filter(isDone).length;
@@ -511,6 +511,10 @@ function book(id,part){
  exp.onclick=()=>{if(search.value){search.value='';filter()}else expand(exp.getAttribute('aria-expanded')!=='true')};
  function filter(){
   const q=normalizeStudy(search.value);
+  if(q&&!searchText){
+   sections=list.map(ch=>ch.sections.map(sectionText));
+   searchText=list.map((ch,i)=>chapterText(ch,sections[i]))
+  }
   expand(Boolean(q));
   $$('#indexLinks .sectionHits').forEach(el=>el.remove());
   links.forEach((a,i)=>{
@@ -544,11 +548,12 @@ function waitText(id){
 function waitPanel(id){
  return '<div class="examPause"><strong>'+waitText(id)+'</strong><p>Пауза действует только для этого теста. Остальные темы доступны.</p><a class="textlink" href="#tests">Выбрать другой тест</a></div>'
 }
-let examGroups=[],examProgress={},examRevision=0,examsPaused=false;
+let examGroups=[],examProgress={},examRevision=0,examsPaused=false,guideOnly=false;
 const quizSessions=new Map();
 const examPassed=exam=>examProgress[exam.id]?.passed===true;
 const examOpen=exam=>(exam.parts||[]).every(examPassed)&&
- Array.isArray(window.RT_TESTS[exam.id])&&window.RT_TESTS[exam.id].length===exam.total&&exam.total>0;
+ exam.total>0&&(guideOnly?!examRounds[exam.id]?.retryAt:
+ Array.isArray(window.RT_TESTS[exam.id])&&window.RT_TESTS[exam.id].length===exam.total);
 const examURL=exam=>'#tests/'+encodeURIComponent(exam.id);
 const examNeed=exam=>'Минимум '+Math.ceil(exam.total*4/5)+' из '+exam.total;
 const examSources=exam=>exam.guideIds||[];
@@ -802,6 +807,7 @@ function showLibrary(data){
  if(!data||!Array.isArray(data.guide)||!data.guide.length||!data.guide.every(g=>g&&Array.isArray(g.sections))||
     !data.tests||!data.images||(!data.examsPaused&&(!Array.isArray(data.examGroups)||!data.examGroups.every(e=>e&&Array.isArray(e.parts)))))return false;
  guide=data.guide;window.RT_IMAGES=data.images;
+ guideOnly=data.guideOnly===true;
  if(data.examsPaused)pauseExams();
  else{
   examsPaused=false;window.RT_TESTS=data.tests;
@@ -823,20 +829,35 @@ function setMemberLinks(enabled){
 let checkingSession=true;
 const accessNotice=$('#accessNotice');
 const retryStudy=$('#retryStudy');
+const needsStudy=()=>!guide.length||(guideOnly&&currentSection()==='tests');
+let studyWarning;
 function memberNotice(waiting){
+ clearTimeout(studyWarning);
+ const tests=currentSection()==='tests';
  accessNotice.hidden=false;retryStudy.hidden=waiting;
- accessNotice.querySelector('span').textContent=waiting?'Открываем материалы…':'Материалы не загрузились. Проверьте связь и попробуйте ещё раз.';
+ accessNotice.toggleAttribute('data-pending',waiting);
+ accessNotice.querySelector('a').hidden=waiting;
+ const label=accessNotice.querySelector('span');
+ label.textContent=waiting?(tests?'Загружаем вопросы и результаты…':'Открываем методичку…'):
+  (tests?'Не удалось загрузить тесты.':'Не удалось загрузить методичку.')+' Повторите попытку без нового входа.';
+ if(waiting)studyWarning=setTimeout(()=>{
+  if(accessNotice.hidden||!needsStudy()||!studySections.includes(currentSection()))return;
+  label.textContent='Вход подтверждён. Ждём материалы до 25 секунд.';
+  accessNotice.querySelector('a').hidden=false
+ },4500)
 }
 async function recheckLibrary(force=false){
  if(!window.RTGallery||(!force&&(!lastValidated||Date.now()-lastValidated<120000)))return;
  const revision=examRevision;
- const result=await window.RTGallery.loadLibrary().catch(()=>null);
+ const compact=currentSection()==='guide'&&(!guide.length||guideOnly);
+ const result=await window.RTGallery.loadLibrary(compact).catch(()=>null);
  if(revision!==examRevision)return;
  if(result&&Array.isArray(result.guide)&&(result.examsPaused||Array.isArray(result.examGroups))){
-  const first=!guide.length,changedAccess=examsPaused!==Boolean(result.examsPaused)||
+  const first=needsStudy(),changedAccess=examsPaused!==Boolean(result.examsPaused)||
    examGroups.map(g=>g.id).join('|')!==(result.examGroups||[]).map(g=>g?.id).join('|');
   const update=JSON.stringify(examRounds)!==JSON.stringify(result.rounds||{})||JSON.stringify(examProgress)!==JSON.stringify(result.progress||{})||!examGroups.length;
   if(showLibrary(result)){
+   clearTimeout(studyWarning);
    accessNotice.hidden=true;
    if((first||changedAccess)&&studySections.includes(currentSection()))route();
    else if(update&&$('#examIndex'))testCatalogue(true);
@@ -844,11 +865,11 @@ async function recheckLibrary(force=false){
    return
   }
  }
- if(!guide.length&&window.RTGallery.active()&&studySections.includes(currentSection()))memberNotice(false)
+ if(needsStudy()&&window.RTGallery.active()&&studySections.includes(currentSection()))memberNotice(false)
 }
 window.refreshLessonAssets=()=>recheckLibrary(true);
 window.addEventListener('online',()=>{
- if(!guide.length&&window.RTGallery?.active()&&studySections.includes(currentSection()))recheckLibrary(true)
+ if(needsStudy()&&window.RTGallery?.active()&&studySections.includes(currentSection())){memberNotice(true);recheckLibrary(true)}
 });
 retryStudy.onclick=()=>{memberNotice(true);recheckLibrary(true)};
 window.RTStudy=Object.freeze({
@@ -858,6 +879,7 @@ window.RTStudy=Object.freeze({
   applicantId='';form.reset();setJoinError();showReceipt();
   setMemberLinks(true);
   accessNotice.hidden=true;
+  if(!checkingSession)syncFilm();
   if(restrictedPage()){
    if(!checkingSession)route()
   }else if(!restoring&&!location.hash.startsWith('#gallery'))location.hash='#guide'
@@ -865,7 +887,8 @@ window.RTStudy=Object.freeze({
  lock(reason=''){
   window.RTUnit?.close();setMenu(false);
   for(const viewer of $$('dialog.lesson-viewer')){if(viewer.open)viewer.close();viewer.remove()}
-  lastValidated=0;guide=[];window.RT_TESTS={};window.RT_IMAGES={};
+  lastValidated=0;guide=[];guideOnly=false;window.RT_TESTS={};window.RT_IMAGES={};
+  clearTimeout(studyWarning);accessNotice.removeAttribute('data-pending');accessNotice.querySelector('a').hidden=true;
   quizSessions.clear();examGroups=[];examProgress={};examRounds={};examRevision++;examsPaused=false;
   reading.replaceChildren();accessNotice.hidden=true;
   setMemberLinks(false);
@@ -915,13 +938,23 @@ function route(initial=false){
  const isBook=studySections.includes(section), isUnit=unitSections.includes(section);
  const isPrivate=isBook||isUnit;
  const scrollToChapter=isBook&&id&&!reading.hidden;
- if(isPrivate&&(!window.RTGallery?.active()||(isBook&&!guide.length))){
-  $('#homeView').hidden=false;reading.hidden=true;reading.replaceChildren();syncFilm();
+ if(isPrivate&&(!window.RTGallery?.active()||(isBook&&needsStudy()))){
+  const signed=window.RTGallery?.active();
+  $('#homeView').hidden=!!signed;reading.hidden=!signed;reading.replaceChildren();syncFilm();
+  if(signed){
+   const title=section==='tests'?'Тесты':'Методичка';
+   document.title=title+' | RT MARSOC';
+   reading.innerHTML='<div class="bookCover"><div class="block"><a class="textlink" href="#home">'+icon('arrow','reverse')+
+    ' На главную</a><h1>'+title+'</h1></div></div>';
+   window.scrollTo({top:0,behavior:'instant'});
+   memberNotice(true);recheckLibrary(true);
+   return
+  }
   document.title='Вход | RT MARSOC';
   requestAnimationFrame(()=>{
    if(!restrictedPage()||window.RTGallery?.recovering())return;
    if(window.RTGallery?.active()){
-    if(studySections.includes(currentSection())&&!guide.length){memberNotice(true);recheckLibrary(true)}
+    if(studySections.includes(currentSection())&&needsStudy()){memberNotice(true);recheckLibrary(true)}
    }else if(!document.querySelector('dialog[open]')){
     if(window.RTGallery?.openCode)window.RTGallery.openCode();
     else{
@@ -932,7 +965,7 @@ function route(initial=false){
   });
   return
  }
- if(isBook)recheckLibrary();
+ if(isBook){accessNotice.hidden=true;clearTimeout(studyWarning);recheckLibrary()}
  $('#homeView').hidden=isPrivate;reading.hidden=!isPrivate;
  syncFilm();
  $$('#navigation a').forEach(a=>a.classList.toggle('active',a.hash==='#'+section));

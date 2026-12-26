@@ -54,19 +54,23 @@
   const store=window.RTDevice;
   let generation=0, restoring=null, booting=true;
   const sessionNotice=id('sessionNotice'), retrySession=id('retrySession'), manualSession=id('manualSession');
-  let recovery='', noticeTimer;
-  function showRecovery(state='',text=''){
+  let recovery='', noticeTimer, restoreControl=null;
+  function showRecovery(state='',text='',slow=false){
     recovery=state;
     clearTimeout(noticeTimer);
     sessionNotice.hidden=!state;
-    retrySession.hidden=state!=='retry';
-    manualSession.hidden=!state||state==='pending';
+    sessionNotice.toggleAttribute('data-pending',state==='pending');
+    retrySession.hidden=state!=='retry'&&!slow;
+    retrySession.textContent=slow?'Начать заново':'Повторить вход';
+    manualSession.hidden=!state;
+    sessionNotice.querySelector('a').hidden=state!=='retry'&&!slow;
     sessionNotice.querySelector('span').textContent=text;
   }
   // An explicit choice of account always wins over a late background response.
   function chooseGuest(){
     if(active())return;
     generation++;
+    restoreControl?.abort();
     showRecovery();
   }
   // Closing an unused application must leave a way back to the saved account.
@@ -91,6 +95,7 @@
   function stopSession(expired=false,reason='',removeKey=true,remote=false){
     const old=auth;
     generation++;
+    restoreControl?.abort();
     showRecovery();
     if(old&&removeKey&&!remote)void request({action:'logout'}).catch(()=>{});
     if(old?.device&&removeKey&&!remote){
@@ -137,37 +142,57 @@
     window.RTStudy?.signedIn(restored);
   }
   async function restore(){
-    const turn=generation;
-    const device=await store?.read();
-    if(turn!==generation)return;
-    if(!device||auth?.device&&device.id!==auth.device.id){
-      if(auth?.device)stopSession(false,'',false);
-      else if(recovery)showRecovery('code',errors.expired);
-      return;
+    const turn=generation,control=restoreControl=new AbortController();
+    const start=performance.now(),deadline=start+25000;
+    let device,step='device',slow=false;
+    const labels={device:'Проверяем сохранённый вход…',begin:'Вход 1/2 · Подключаемся к серверу…',
+      sign:'Вход 1/2 · Подтверждаем устройство…',resume:'Вход 2/2 · Проверяем доступ в Discord…',renew:'Открываем личные разделы…'};
+    function progress(next){
+      step=next;
+      if(turn!==generation||active())return;
+      if(recovery||performance.now()-start>=350)
+        showRecovery('pending',labels[step]+(slow?' Соединение медленное. На вход отведено 25 секунд.':''),slow);
     }
-    if(!active()){
-      if(recovery)showRecovery('pending','Восстанавливаем вход…');
-      else noticeTimer=setTimeout(()=>showRecovery('pending','Восстанавливаем вход…'),400);
-    }
+    if(!active())noticeTimer=setTimeout(()=>progress(step),400);
+    const warn=setTimeout(()=>{slow=true;progress(step)},4500);
+    // Include local storage, signing and both response bodies in the same budget.
+    const stop=setTimeout(()=>control.abort(),25000);
+    const cancelled=new Promise((_,reject)=>control.signal.addEventListener('abort',()=>{
+      reject(new DOMException('Время ожидания истекло','TimeoutError'));
+    },{once:true}));
+    const wait=operation=>Promise.race([operation,cancelled]);
+    const options={guest:true,deadline,control};
     try{
-      // Share a single network budget between both steps, including response bodies.
-      const deadline=performance.now()+10000;
-      const first=await request({action:'begin',id:device.id},{guest:true,deadline});
+      device=await wait(store?.read(true));
       if(turn!==generation)return;
-      const signature=await store.sign(device,first.nonce);
+      if(!device||auth?.device&&device.id!==auth.device.id){
+        if(auth?.device)stopSession(false,'',false);
+        else if(recovery==='pending')showRecovery();
+        return;
+      }
+      progress('begin');
+      const first=await wait(request({action:'begin',id:device.id},options));
       if(turn!==generation)return;
-      const result=await request({action:'resume',id:device.id,nonce:first.nonce,signature},{guest:true,deadline});
+      progress('sign');
+      const signature=await wait(store.sign(device,first.nonce));
       if(turn!==generation)return;
-      const saved=await store.read();
+      progress('resume');
+      const result=await wait(request({action:'resume',id:device.id,nonce:first.nonce,signature},options));
       if(turn!==generation)return;
-      if(saved?.id!==device.id){showRecovery();return}
-      await store.save(device).catch(()=>{});
-      if(turn===generation)accept(result,device,true);
+      progress('renew');
+      const saved=await wait(store.renew?store.renew(device.id):store.read(true));
+      if(turn!==generation)return;
+      if(saved?.id!==device.id){
+        if(auth)stopSession(false,'',false);
+        else showRecovery();
+        return
+      }
+      accept(result,device,true);
     }catch(e){
       if(turn!==generation)return;
-      if((e.status===401&&e.message==='expired')||(e.status===403&&['membership','approval'].includes(e.message))){
-        await store.clear(device.id);
-        if(turn!==generation)return;
+      // Only begin confirms an expired device. A resume challenge can itself expire.
+      if((step==='begin'&&e.status===401&&e.message==='expired')||(e.status===403&&['membership','approval'].includes(e.message))){
+        void store.clear(device.id);
         if(auth)stopSession(true,errorText(e),false);
         else showRecovery('code',errorText(e));
       }else if(active()){
@@ -175,8 +200,14 @@
         expiresTimer=setTimeout(()=>void resume(),Math.min(60000,Math.max(1000,auth.until-Date.now())));
       }else{
         if(auth)stopSession(true,'',false);
-        showRecovery('retry',e.message==='rate'?errors.rate:'Не удалось восстановить вход. Повторите попытку без нового кода.');
+        const reason=step==='device'||step==='renew'?'Браузер не открыл сохранённый вход.':
+          step==='sign'?'Не удалось подтвердить устройство.':e.message==='discord'?errors.discord:
+          e.name==='TimeoutError'?'Сервер входа долго не отвечает.':'Не удалось восстановить вход.';
+        showRecovery('retry',e.message==='rate'?errors.rate:reason+' Попробуйте ещё раз без нового кода.');
       }
+    }finally{
+      clearTimeout(warn);clearTimeout(stop);clearTimeout(noticeTimer);
+      if(restoreControl===control)restoreControl=null;
     }
   }
   function resume(){
@@ -211,9 +242,9 @@
     }
     if(file){headers['X-RT-Title']=encodeURIComponent(title);headers['X-RT-Consent']='yes'}
     // Bound the complete transfer, including a stalled body after HTTP headers.
-    const control=new AbortController();
+    const control=options.control||new AbortController();
     const readOnly=['library','illustrations'].includes(payload?.action)||(payload?.action==='unit'&&payload.operation==='list');
-    const timeout=options.deadline?Math.max(1,options.deadline-performance.now()):file?150000:readOnly?15000:30000;
+    const timeout=options.deadline?Math.max(1,options.deadline-performance.now()):file?150000:readOnly?25000:30000;
     let timer,response,data;
     try{
       const deadline=new Promise((_,reject)=>{
@@ -249,16 +280,16 @@
   function unitRequest(section,operation='list',data={}){
     return request({action:'unit',section,operation,data})
   }
-  function loadLibrary(){
+  function loadLibrary(guideOnly=false){
     const session=auth;
     if(!session)return Promise.resolve(null);
     // Session restoration and route changes can request the same data in one frame.
-    return session.libraryRequest??=fetchLibrary(session).finally(()=>{session.libraryRequest=null});
+    return session.libraryRequest??=fetchLibrary(session,guideOnly).finally(()=>{session.libraryRequest=null});
   }
-  async function fetchLibrary(session){
+  async function fetchLibrary(session,guideOnly){
     let result;
     try{
-      result=await request({action:'library',lazyImages:true});
+      result=await request({action:'library',lazyImages:true,guideOnly});
     }catch(e){
       if(auth===session&&(e.status===401||e.status===403||e.message==='expired'))endSession(true);
       return null;
@@ -287,19 +318,23 @@
     queue.set(key,entry);
     if(queue.size===1)queueMicrotask(async()=>{
       session.imageBatch=null;
-      let images={};
-      try{
-        if(session===auth&&active()){
-          const result=await request({action:'illustrations',keys:[...queue.keys()]});
-          if(session===auth&&active())images=result.images||{};
-        }
-      }catch{/* Each affected image has its own retry control. */}
-      finally{
-        for(const [name,item] of queue){
-          const src=Object.hasOwn(images,name)&&typeof images[name]==='string'?images[name]:null;
-          item.pending=false;item.until=Date.now()+3300000;
-          if(!src)cache.delete(name);
-          item.resolve(src);
+      const entries=[...queue];
+      for(let offset=0;offset<entries.length;offset+=24){
+        const batch=entries.slice(offset,offset+24);
+        let images={};
+        try{
+          if(session===auth&&active()){
+            const result=await request({action:'illustrations',keys:batch.map(([key])=>key)});
+            if(session===auth&&active())images=result.images||{};
+          }
+        }catch{/* Each affected image has its own retry control. */}
+        finally{
+          for(const [name,item] of batch){
+            const src=Object.hasOwn(images,name)&&typeof images[name]==='string'?images[name]:null;
+            item.pending=false;item.until=Date.now()+3300000;
+            if(!src)cache.delete(name);
+            item.resolve(src);
+          }
         }
       }
     });
@@ -639,9 +674,10 @@
   logout.onclick=()=>{clearReview();tab='upload';endSession()};
   memberAccess?.addEventListener('click',()=>{if(auth)endSession()});
   retrySession.onclick=async()=>{
-    if(active()||recovery!=='retry')return;
+    if(active()||retrySession.hidden)return;
+    if(restoreControl){generation++;restoreControl.abort()}
     const turn=generation;
-    showRecovery('pending','Восстанавливаем вход…');
+    showRecovery('pending','Проверяем сохранённый вход…');
     if(restoring)await restoring;
     if(turn===generation&&!active())void resume()
   };

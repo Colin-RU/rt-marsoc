@@ -79,6 +79,10 @@
 #retryStudy,#sessionNotice button{text-decoration:underline;text-underline-offset:3px;margin-left:10px}
 #sessionNotice button{min-height:32px;font-weight:600}
 #sessionNotice button:hover{color:#ffa5a8}
+#sessionNotice a,#accessNotice a{color:#fff;text-underline-offset:3px;white-space:nowrap;margin-left:10px}
+#sessionNotice[data-pending] span:before,#accessNotice[data-pending] span:before{content:"";display:inline-block;width:12px;height:12px;margin:0 10px 0 0;border:2px solid #ffffff50;border-top-color:#fff;border-radius:50%;vertical-align:-2px;animation:rtWait .9s linear infinite}
+@keyframes rtWait{to{transform:rotate(360deg)}}
+@media(max-width:600px){#sessionNotice,#accessNotice{padding:9px 12px;font-size:14px}#sessionNotice span,#accessNotice span{display:block}#sessionNotice button,#sessionNotice a,#accessNotice button,#accessNotice a{margin:0 6px;min-height:34px;line-height:34px}}
 .rangerNote{font:550 14px/1.4 var(--cond);letter-spacing:.065em;text-transform:uppercase;color:#962034;display:flex;flex-wrap:wrap;gap:6px 18px;margin-bottom:9px}
 .rangerNote span{color:#54585e}
 .testLink{background:#191b1e;color:white;padding:22px 26px;margin-top:22px}

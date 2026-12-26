@@ -80,18 +80,26 @@
     })
   }
 
-  async function read() {
-    try {
-      return await transact((store, record) => {
-        if (!record) return null
-        if (!Number.isSafeInteger(record.expiresAt) || record.expiresAt <= Date.now() || !valid(record)) {
-          store.delete(slot)
-          return null
-        }
-        const {id, publicKey, key} = record
-        return {id, publicKey, key}
-      })
-    } catch { return null }
+  function lookup(renewId) {
+    return transact((store, record) => {
+      if (!record || (renewId && record.id !== renewId)) return null
+      if (!Number.isSafeInteger(record.expiresAt) || record.expiresAt <= Date.now() || !valid(record)) {
+        store.delete(slot)
+        return null
+      }
+      const {id, publicKey, key} = record
+      if (renewId) store.put({id, publicKey, key, expiresAt: Date.now() + lifetime}, slot)
+      return {id, publicKey, key}
+    })
+  }
+  async function read(strict = false) {
+    try { return await lookup() }
+    catch (error) { if (strict) throw error; return null }
+  }
+  // Only extend the same device, atomically with the cross-tab logout check.
+  function renew(id) {
+    if (!id) throw new TypeError('Не указан ключ устройства')
+    return lookup(id)
   }
 
   async function clear(id) {
@@ -103,5 +111,5 @@
     } catch { return false }
   }
 
-  window.RTDevice = Object.freeze({create, save, read, clear, sign})
+  window.RTDevice = Object.freeze({create, save, read, renew, clear, sign})
 })()
