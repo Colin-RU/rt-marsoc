@@ -80,7 +80,7 @@ const digest=async s=>createHash('sha256').update(s).digest('hex')
 const expect=(ok,status=400,code='invalid')=>{if(!ok) throw Object.assign(Error(code),{status,code})}
 const clone=structuredClone
 const entries=new Map(),events=new Map(),attempts=[],delivered=[],unexpected=[],roleCalls=[]
-let down=false,roleDown=false,failEvent=false
+let down=false,roleDown=false,failEvent=false,memberOnDelivery=null
 function unknown(msg) { unexpected.push(msg); throw Error(msg) }
 async function discordClient(){
   return async (path,method='GET',body)=>{
@@ -102,6 +102,7 @@ async function discordClient(){
     if(method==='GET' && path.startsWith('/guilds/'+guild+'/members/')){
       const m=members.find(m=>m.user.id===path.split('/').at(-1))
       expect(m,404,'membership')
+      if(memberOnDelivery)return memberOnDelivery(clone(m))
       return clone(m)
     }
     if(method==='PUT'||method==='DELETE'){
@@ -469,6 +470,25 @@ await remove(officer,idB,3)
 expectWrites(cursor,other,[],syncedRoles(recruit))
 sameIDs(member(other).roles,manual)
 console.log('PASS commander save repairs missing roles, repeated saves are idempotent and removal respects manual grants')
+
+for(const changed of [
+  m=>({...m,pending:true}),
+  m=>({...m,roles:m.roles.filter(id=>id!==player)}),
+  m=>({...m,joined_at:'2099-01-01T00:00:00.000Z'}),
+  ()=>{throw Object.assign(Error('Unknown member'),{status:404,code:10007})}
+]){
+  reset()
+  memberOnDelivery=changed
+  const result=await save(staff,recruit)
+  memberOnDelivery=null
+  assert.equal(result.roleSync,'skipped')
+  assert.equal(result.notice,'sent')
+  forceDue();await flush()
+  expectWrites(0,other)
+  assert.equal(attempts.length,1)
+}
+reset()
+console.log('PASS interrupted membership cannot silently report a successful grant or reissue after rejoining')
 
 // Each of the three staff roles can manage assignments without overwriting
 // unrelated Discord roles (including badges and lookalikes).

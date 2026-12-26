@@ -116,7 +116,9 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
     if(command)desired.add(command.positionId)
     const path='/guilds/'+guild+'/members/'+uid
     const member=await api(path).catch((e:any)=>{if(e.status===404&&e.code===10007)return null;throw e})
-    if(!member)return
+    // Membership may change after the roster form was validated. Stop the job
+    // without reporting a successful grant or assigning after a later rejoin.
+    if(!member)return 'skipped'
     if(member.user?.id!==uid||member.user.bot||!Array.isArray(member.roles))throw Error('Invalid member')
     const held=new Set<string>(member.roles)
     const deadline=Date.now()+8000
@@ -128,12 +130,14 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       if(id&&!desired.has(id)&&held.has(id))await update(id,'DELETE')
     }
     const missing=[...new Set([to,...add])].filter(id=>id&&desired.has(id)&&!held.has(id))
-    if(!missing.length||member.pending)return
+    if(!missing.length)return 'done'
+    if(member.pending)return 'skipped'
     if(!staffIDs.some((id:string)=>member.roles.includes(id))){
       const [grant]=await tx`select approved_at from private.rt_admissions where uid=${uid}`
-      if(!eligible(member,grant?.approved_at))return
+      if(!eligible(member,grant?.approved_at))return 'skipped'
     }
     for(const id of missing)await update(id,'PUT')
+    return 'done'
   }
 
   // The existing private outbox retries each operation independently. A received
@@ -143,9 +147,9 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       const [row]=await tx`select * from private.unit_events where id=${id} and message_id is null and retry_at<=now() for update skip locked`
       if(!row)return null
       const {_command,_receipt,...payload}=row.notice
-      let receipt=_receipt,pending=_command
+      let receipt=_receipt,pending=_command,roleSync='queued'
       if(_command){
-        try{await syncRoster(tx,api,_command);pending=null}
+        try{roleSync=await syncRoster(tx,api,_command);pending=null}
         catch{console.warn('RT roster role delivery queued')}
       }
       if(!receipt){
@@ -158,7 +162,7 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
         const remaining={...payload,...(receipt?{_receipt:receipt}:{}),...(pending?{_command:pending}:{})}
         await tx`update private.unit_events set notice=${tx.json(remaining)},attempt=attempt+1,retry_at=now()+least(60, power(2,least(attempt,6))::int)*interval '1 minute' where id=${id}`
       }else await tx`update private.unit_events set message_id=${receipt},attempt=attempt+1 where id=${id}`
-      return {sent:!!receipt,synced:!pending}
+      return {sent:!!receipt,roleSync}
     })
   }
   async function flush(api:any){
@@ -273,7 +277,7 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       })
       const delivery=await deliver(ref,api).catch(()=>null)
       notice=delivery?.sent?'sent':'queued'
-      if(change)roleSync=delivery?.synced?'done':'queued'
+      if(change)roleSync=delivery?.roleSync??'queued'
     }
 
     const assignments=[],awards=[],reports=[]
