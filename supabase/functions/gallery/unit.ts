@@ -7,12 +7,33 @@ const rankIDs=['1581379869177151490','1581379871274307667','1581379873228722387'
 const player='1300239324310143088'
 const channel='1557091577430810624'
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/
-type Access={uid:string,manage:boolean,staff:boolean}
+type Access={uid:string,manage:boolean,staff:boolean,commands?:string[]}
+type Scope={divisionId:string,platoon:string,squad:string,positionId:string}
+type RoleChange={uid:string,from:string,to:string}
 type Person={id:string,name:string,command:string,rank:string,medals:string[],rankId:string,positionId:string,divisionId:string,qualificationIds:string[],results?:any[]}
 type Role={id:string,name:string,position:number,managed?:boolean}
 const eligible=(m:any,approved:any)=>!m.user.bot&&!m.pending&&m.roles.includes(player)&&
   !!approved&&new Date(approved).getTime()>=Date.parse(m.joined_at)
-const command=(m:any)=>commandIDs.find(id=>m.roles.includes(id))
+const commands=(m:any)=>commandIDs.filter(id=>m.roles.includes(id))
+const crewLabels=new Map([[divisionIDs[1],'Амфибийная группа'],[divisionIDs[2],'Авиагруппа']])
+function commandScope(c:Scope|undefined):Scope|null{
+  if(!c||!commandIDs.includes(c.positionId)||!divisionIDs.includes(c.divisionId))return null
+  const {divisionId,positionId}=c
+  const infantry=divisionId===divisionIDs[0]
+  const platoon=positionId===commandIDs[0]?'':c.platoon
+  const squad=infantry&&positionId===commandIDs[2]?c.squad:''
+  if(positionId!==commandIDs[0]){
+    if(!platoon?.trim()||(infantry&&positionId===commandIDs[2]&&!squad?.trim()))return null
+    // Crew groups share the platoon field. Legacy infantry defaults never grant crew access.
+    const prefix=crewLabels.get(divisionId)+' «'
+    if(!infantry&&(!platoon.startsWith(prefix)||!platoon.endsWith('»')||!platoon.slice(prefix.length,-1).trim()))return null
+  }
+  return {divisionId,positionId,platoon,squad}
+}
+function within(scope:Scope|null,c:Scope){
+  return !!scope&&!c.positionId&&scope.divisionId===c.divisionId&&
+    (!scope.platoon||c.platoon===scope.platoon)&&(!scope.squad||c.squad===scope.squad)
+}
 const label=(r:Role)=>({id:r.id,name:r.name.slice(r.name.indexOf('|')+1).trim().replace(/\s+/g,' ').replace('Боец с специальным','Боец со специальным')})
 
 export function createUnitService({sql,discordClient,limit,digest,expect,guild,staffIDs}:any){
@@ -23,13 +44,14 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       const [grant]=await sql`select approved_at from private.rt_admissions where uid=${uid}`
       expect(eligible(m,grant?.approved_at),403,'approval')
     }
-    return {uid,staff,manage:staff||!!command(m)}
+    const held=commands(m)
+    return {uid,staff,manage:staff||!!held.length,commands:held}
   }
 
   const publicId=async(uid:string)=>(await digest('rt-unit|'+uid)).slice(0,32)
   async function directory(api:any){
     const base='/guilds/'+guild
-    const [roles,grants]=await Promise.all([api(base+'/roles'),sql`select uid,approved_at from private.rt_admissions`])
+    const [roles,grants,firstPage]=await Promise.all([api(base+'/roles'),sql`select uid,approved_at from private.rt_admissions`,api(base+'/members?limit=1000')])
     const admitted=new Map(grants.map((a:any)=>[a.uid,a.approved_at]))
     const lookup=(prefix:string)=>(roles as Role[]).filter(r=>!r.managed&&r.name.startsWith(prefix)&&r.name.includes('|'))
       .sort((a,b)=>b.position-a.position).map(label)
@@ -40,10 +62,11 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
     const ranks=catalog(rankIDs),medals=lookup('🎖')
     const divisions=catalog(divisionIDs),positions=catalog(commandIDs),qualifications=catalog(qualificationIDs)
     const managers=new Set<string>(),admins=new Set<string>()
+    const heldCommands=new Map<string,string[]>()
     const members:Person[]=[],byUid=new Map<string,Person>(),byId=new Map<string,string>()
     let next=''
     for(;;){
-      const batch=await api(base+'/members?limit=1000'+next)
+      const batch=next?await api(base+'/members?limit=1000'+next):firstPage
       expect(Array.isArray(batch),503,'discord')
       for(const m of batch){
         const uid=m.user.id
@@ -52,6 +75,7 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
         const rank=held(ranks)[0],position=held(positions)[0]
         if(staffIDs.some((id:string)=>m.roles.includes(id)))admins.add(uid)
         if(admins.has(uid)||position)managers.add(uid)
+        if(position)heldCommands.set(uid,commands(m))
         const person:Person={
           id:await publicId(uid),name:m.nick||m.user.global_name||m.user.username,
           rank:rank?.name||'',rankId:rank?.id||'',command:position?.name||'',positionId:position?.id||'',
@@ -67,24 +91,54 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       expect(after!==next,503,'discord')
       next=after
     }
-    return {members,byUid,byId,ranks,medals,divisions,positions,qualifications,managers,admins}
+    return {members,byUid,byId,ranks,medals,divisions,positions,qualifications,managers,admins,heldCommands}
   }
 
-  // A row lock keeps the immediate delivery and the retry worker from posting twice.
+  // Only process a transition recorded by an administrator. A delayed job may be
+  // superseded by a later edit. Never grant a stale role or replace unrelated roles.
+  async function syncCommand(tx:any,api:any,change:RoleChange){
+    const {uid,from,to}=change
+    if(!/^[1-9]\d{16,19}$/.test(uid)||![from,to].every(id=>id===''||commandIDs.includes(id)))throw Error('Invalid command transition')
+    await tx`select pg_advisory_xact_lock(hashtextextended(${uid},0))`
+    const [current]=await tx`select content from private.unit_entries where section='roster' and subject=${uid} and removed_at is null`
+    const desired=commandScope(current?.content)?.positionId||''
+    const path='/guilds/'+guild+'/members/'+uid
+    const member=await api(path).catch((e:any)=>{if(e.status===404&&e.code===10007)return null;throw e})
+    if(!member)return
+    if(member.user?.id!==uid||member.user.bot||!Array.isArray(member.roles))throw Error('Invalid member')
+    if(from&&from!==desired&&member.roles.includes(from))
+      await api(path+'/roles/'+from,'DELETE',undefined,'RT | roster command removed')
+    if(!to||to!==desired||member.roles.includes(to)||member.pending)return
+    if(!staffIDs.some((id:string)=>member.roles.includes(id))){
+      const [grant]=await tx`select approved_at from private.rt_admissions where uid=${uid}`
+      if(!eligible(member,grant?.approved_at))return
+    }
+    await api(path+'/roles/'+to,'PUT',undefined,'RT | roster command assigned')
+  }
+
+  // The existing private outbox retries each operation independently. A received
+  // Discord message ID prevents duplicates while only the role is outstanding.
   async function deliver(id:string,api:any){
     return await sql.begin(async(tx:any)=>{
       const [row]=await tx`select * from private.unit_events where id=${id} and message_id is null and retry_at<=now() for update skip locked`
-      if(!row)return false
-      let message
-      try{
-        message=await api('/channels/'+channel+'/messages','POST',row.notice)
-        if(!message?.id||message.channel_id!==channel)throw new Error('Invalid receipt')
-      }catch{
-        await tx`update private.unit_events set attempt=attempt+1,retry_at=now()+least(60, power(2,least(attempt,6))::int)*interval '1 minute' where id=${id}`
-        return false
+      if(!row)return null
+      const {_command,_receipt,...payload}=row.notice
+      let receipt=_receipt,pending=_command
+      if(_command){
+        try{await syncCommand(tx,api,_command);pending=null}
+        catch{console.warn('RT roster role delivery queued')}
       }
-      await tx`update private.unit_events set message_id=${message.id},attempt=attempt+1 where id=${id}`
-      return true
+      if(!receipt){
+        try{
+          const message=await api('/channels/'+channel+'/messages','POST',payload)
+          if(message?.id&&message.channel_id===channel)receipt=message.id
+        }catch{/* Retry the notice without repeating a completed role change. */}
+      }
+      if(!receipt||pending){
+        const remaining={...payload,...(receipt?{_receipt:receipt}:{}),...(pending?{_command:pending}:{})}
+        await tx`update private.unit_events set notice=${tx.json(remaining)},attempt=attempt+1,retry_at=now()+least(60, power(2,least(attempt,6))::int)*interval '1 minute' where id=${id}`
+      }else await tx`update private.unit_events set message_id=${receipt},attempt=attempt+1 where id=${id}`
+      return {sent:!!receipt,synced:!pending}
     })
   }
   async function flush(api:any){
@@ -109,16 +163,23 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
     }
     await limit((write?'unit-write:':'unit-read:')+user.uid,write?15:80,60)
     const api=await discordClient()
-    const {members,byUid,byId,ranks,medals,divisions,positions,qualifications,managers,admins}=await directory(api)
+    const {members,byUid,byId,ranks,medals,divisions,positions,qualifications,managers,admins,heldCommands}=await directory(api)
     const me=byUid.get(user.uid)
     expect(me,403,'approval')
     user={...user,manage:user.manage&&managers.has(user.uid),staff:user.staff&&admins.has(user.uid)}
     if(write)expect(user.manage||section==='reports',403,'forbidden')
     if(roster)expect(divisions.length===divisionIDs.length,503,'discord')
+    const scopeFor=(content?:Scope)=>{
+      const scope=commandScope(content)
+      return scope&&user.commands?.includes(scope.positionId)&&heldCommands.get(user.uid)?.includes(scope.positionId)?scope:null
+    }
+    const canEdit=(scope:Scope|null,uid:string,c:Scope)=>user.staff||
+      (uid!==user.uid&&!managers.has(uid)&&within(scope,c))
     const brief=(c:any)=>roster?[c.unit,c.platoon,c.squad,c.position,ranks.find(r=>r.id===c.rankId)?.name.split(' ')[0],
       qualifications.filter(q=>c.qualificationIds?.includes(q.id)).map(q=>q.name.split(' ')[0]).join(', ')].filter(Boolean).join(' · ')
       :award?medals.find(r=>r.id===c.medalId)?.name||'Награда':c.title
-    let notice:string|undefined
+    let notice:string|undefined,roleSync:string|undefined
+    let change:RoleChange|undefined
     if(write){
       const ref=crypto.randomUUID()
       const assignment=roster?byId.get(d.id):undefined
@@ -128,9 +189,18 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
       expect(Number.isSafeInteger(version)&&version>=0)
       if(removing||(!roster&&d.id))expect(version>0)
       await sql.begin(async(tx:any)=>{
+        let scope:Scope|null=null
+        if(roster&&!user.staff){
+          expect(assignment!==user.uid&&!managers.has(assignment!),403,'scope')
+          // Serialize a commander's write with any concurrent reassignment/demotion.
+          const [own]=await tx`select * from private.unit_entries where section='roster' and subject=${user.uid} and removed_at is null for update`
+          scope=scopeFor(own?.content)
+          expect(scope,403,'scope')
+        }
         const [prev]=roster?
           await tx`select * from private.unit_entries where section='roster' and subject=${assignment} and removed_at is null for update`:
           d.id?await tx`select * from private.unit_entries where id=${d.id} and section=${section} and removed_at is null for update`:[]
+        if(roster&&prev)expect(canEdit(scope,assignment!,prev.content),403,'scope')
         expect(prev?prev.version===version:version===0&&!removing,409,'conflict')
         if(section==='reports'&&prev)expect(prev.subject===user.uid||(removing&&user.staff),403,'forbidden')
         const subject=roster?assignment:award&&!removing?byId.get(d.memberId):prev?.subject||user.uid
@@ -157,6 +227,15 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
             content={title:field(d.title,100),body:field(d.body,4000,1,true),by:me!.name}
           }
         }
+        if(roster){
+          if(!removing)expect(canEdit(scope,subject!,content),403,'scope')
+          const from=prev?.content.positionId||'',to=removing?'':content.positionId
+          if(to)expect(commandScope(content),400,'invalid')
+          if(from!==to){
+            expect(user.staff&&(!to||subject!==user.uid),403,'scope')
+            change={uid:subject!,from,to}
+          }
+        }
         const [row]=prev?await tx`update private.unit_entries set subject=${subject},content=${tx.json(content)},version=version+1,
           updated_at=now(),removed_at=case when ${removing} then now() else null end where id=${prev.id} returning id,version`:
           await tx`insert into private.unit_entries(section,subject,content) values(${section},${subject},${tx.json(content)})
@@ -165,40 +244,50 @@ export function createUnitService({sql,discordClient,limit,digest,expect,guild,s
         const event:UnitEvent={ref,actor:user.uid,target:subject!,section,operation:removing?'delete':prev?'edit':'create',
           title:brief(content),previous:prev&&roster?brief(prev.content):undefined}
         if(event.previous===event.title)delete event.previous
+        const outgoing={...unitNotice(event),...(change?{_command:change}:{})}
         await tx`insert into private.unit_events(id,entry_id,version,actor,operation,notice)
-          values(${ref},${row.id},${row.version},${user.uid},${event.operation},${tx.json(unitNotice(event))})`
+          values(${ref},${row.id},${row.version},${user.uid},${event.operation},${tx.json(outgoing)})`
       })
-      notice=(await deliver(ref,api).catch(()=>false))?'sent':'queued'
+      const delivery=await deliver(ref,api).catch(()=>null)
+      notice=delivery?.sent?'sent':'queued'
+      if(change)roleSync=delivery?.synced?'done':'queued'
     }
 
     const assignments=[],awards=[],reports=[]
     const assigned=new Set<string>()
     const rows=await sql`select * from private.unit_entries where section=${section} and removed_at is null order by updated_at desc`
+    const scope=roster&&!user.staff?scopeFor(rows.find((r:any)=>r.subject===user.uid)?.content):null
+    if(roster)user.manage=user.staff||!!scope
+    const editable=new Set<string>()
     for(const row of rows){
       const id=byUid.get(row.subject)?.id||await publicId(row.subject)
       const entry={...row.content,id:row.id,version:row.version}
       if(roster){
         if(!byUid.has(row.subject))continue
         assigned.add(id)
-        assignments.push({...entry,id})
+        const allowed=canEdit(scope,row.subject,row.content)
+        if(allowed)editable.add(id)
+        assignments.push({...entry,id,editable:allowed})
       }else if(award)awards.push({...entry,memberId:id})
       else reports.push({...entry,authorId:id,createdAt:row.created_at,updatedAt:row.updated_at})
     }
+    const candidates=roster&&user.manage?members.filter(m=>!assigned.has(m.id)&&(user.staff||!managers.has(byId.get(m.id)!))):[]
+    const detailed=new Set([...editable,...candidates.map(m=>m.id)])
     if(roster&&user.manage){
       const summaries=await sql`select distinct on(uid,chapter_id) uid,chapter_id as "chapterId",title,score,total,
         completed_at as at,max(score) over(partition by uid,chapter_id,total) as best,
         (count(*) over(partition by uid,chapter_id))::int as attempts
         from private.rt_quiz_results order by uid,chapter_id,completed_at desc,attempt_id`
-      for(const m of members)m.results=[]
+      for(const m of members)if(detailed.has(m.id))m.results=[]
       for(const {uid,...result} of summaries)byUid.get(uid)?.results?.push(result)
     }
     // Only the roster editor needs Discord defaults or private test results.
-    const visible=members.filter(m=>!roster||assigned.has(m.id)).map(m=>roster&&user.manage?m:
+    const visible=members.filter(m=>!roster||assigned.has(m.id)).map(m=>roster&&detailed.has(m.id)?m:
       {id:m.id,name:m.name,rank:m.rank,command:m.command,medals:m.medals})
-    return {ok:true,me:{id:me!.id,name:me!.name,manage:user.manage,staff:user.staff},
+    return {ok:true,me:{id:me!.id,name:me!.name,manage:user.manage,staff:user.staff,...(scope?{scope}:{})},
       members:visible,...(roster?{divisions,positions,qualifications}:{}),
-      ...(roster&&user.manage?{candidates:members.filter(m=>!assigned.has(m.id))}:{}),
-      ranks,medals,assignments,awards,reports,notice}
+      ...(roster&&user.manage?{candidates}:{}),
+      ranks,medals,assignments,awards,reports,notice,roleSync}
   }
   return {access,handle,flush}
 }

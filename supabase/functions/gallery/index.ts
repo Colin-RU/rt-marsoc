@@ -22,12 +22,12 @@ async function vault(key:string){
 }
 async function discordClient(){
  const token=await vault('recruit-discord')
- return async function discord(path:string,method='GET',body?:unknown):Promise<any>{
+ return async function discord(path:string,method='GET',body?:unknown,reason?:string):Promise<any>{
   if(!path.startsWith('/')||path.includes('://'))throw new Error('bad route')
   for(let n=0;n<3;n++){
    const res=await fetch('https://discord.com/api/v10'+path,{method,headers:{
      'User-Agent':'DiscordBot ('+links+', 1.0)','Content-Type':'application/json','Authorization':'Bot '+token,
-     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent(path.includes('/roles/')?'RT | quiz mark':'RT MARSOC | community gallery')}: {})
+     ...(method==='PUT'||method==='DELETE'?{'X-Audit-Log-Reason':encodeURIComponent(reason||(path.includes('/roles/')?'RT | quiz mark':'RT MARSOC | community gallery'))}: {})
     },body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(10500)})
    const answer=await res.json().catch(()=>null)
    if(res.ok) return answer
