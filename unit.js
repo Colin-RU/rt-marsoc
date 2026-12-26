@@ -60,7 +60,8 @@
   ]);
   const needsGroup = position => position===platoonLead || position===squadLead;
   const needsSquad = (position,unit) => position===squadLead && unit===marsocId;
-  const commandNote = 'При назначении или снятии командира бот обновит его роль в Discord. Звание, подразделение и допуски меняются только на сайте.';
+  const roleNote = 'После сохранения бот обновит роли подразделения, звания и допусков в Discord.';
+  const commandNote = roleNote + ' При смене должности бот также обновит командирскую роль.';
   const divisionLabels = {
     'MARSOC':'Основное подразделение', '4th AABn':'4-й амфибийный батальон', 'HMLA-267':'Вертолётная эскадрилья'
   };
@@ -166,8 +167,8 @@
         if (!read && !quickRank) clearFilter();
         const saved = quickRank ? 'Звание сохранено.' : isRoster ? (operation==='delete' ? 'Игрок выписан.' : payload.version ? 'Назначение обновлено.' : 'Игрок добавлен в состав.')
           : operation==='delete' ? 'Запись удалена.' : 'Изменения сохранены.';
-        const roleStatus = data.roleSync==='done' ? ' Командирская роль в Discord обновлена.' :
-          data.roleSync==='queued' ? ' Изменение командирской роли в Discord в очереди. Бот повторит попытку.' : '';
+        const roleStatus = data.roleSync==='done' ? ' Роли в Discord обновлены.' :
+          data.roleSync==='queued' ? ' Обновление ролей в Discord в очереди. Бот повторит попытку.' : '';
         announce(read ? '' : saved + roleStatus +
           (data.notice==='queued' ? ' Уведомление в Discord ожидает отправки.' :
            data.notice==='sent' ? ' Уведомление отправлено в Discord.' : ''));
@@ -446,7 +447,7 @@
       if (remove) {
         title = isRoster ? 'Выписать игрока?' : isAwards ? 'Удалить награждение?' : 'Удалить отчёт?';
         fields = `<p class="ru-target">${esc(isReports ? item.title : member?.name || 'Бывший участник')}</p>
-          <p>${isRoster ? (item.positionId ? 'Игрока выпишут из штатки. Бот снимет командирскую роль в Discord.' : 'Строка исчезнет из штатной структуры. Доступ игрока к сайту сохранится.') : isAwards ?
+          <p>${isRoster ? 'Бот снимет в Discord роли подразделения, звания и допусков из этой записи.' + (item.positionId ? ' Командирская роль тоже будет снята.' : '') + ' Зачёты и доступ к сайту сохранятся.' : isAwards ?
             esc(medals.get(item.medalId)?.name)+' · '+esc(moment(item.date)) : 'Отчёт больше не будет виден игрокам.'}</p>`;
         submit = isRoster ? 'Выписать' : 'Удалить';
       } else if (isRoster) {
@@ -486,7 +487,7 @@
               <label class="ru-confirm" hidden><input type="checkbox" name="confirmed">Подтверждаю подготовку игрока и выдачу выбранных допусков</label>
             </fieldset>
           </div>
-          <p class="ru-note">${data.me.staff ? commandNote : 'Звания и допуски сохраняются только на сайте. Назначать и снимать командиров может RT Team.'}</p>`;
+          <p class="ru-note">${data.me.staff ? commandNote : roleNote + ' Назначать и снимать командиров может только администрация.'}</p>`;
       } else if (isAwards) {
         title = item ? 'Изменить награждение' : 'Наградить игрока';
         submit = item ? 'Сохранить' : 'Наградить';
