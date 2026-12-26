@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#090a0b">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; connect-src https://colin-ru.github.io/rt-marsoc/ https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>RT MARSOC — Проверка связи</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f5f1;color:#131416;font:16px/1.48 Arial,sans-serif}
+header{background:#090a0b;color:white}
+header div,main{width:min(90%,620px);margin:auto}
+header div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0}
+strong,h1{font-family:"Arial Narrow",Arial,sans-serif;font-weight:900;text-transform:uppercase}
+strong{border-left:5px solid #c31828;padding-left:9px;letter-spacing:.03em}
+a{color:inherit;text-underline-offset:4px;padding:11px 0;font-size:15px}
+main{padding:clamp(28px,6vh,60px) 0}
+h1{font-size:clamp(26px,7vw,46px);line-height:1.07;letter-spacing:-.03em;margin:0}
+p{margin:12px 0 20px}
+button{cursor:pointer;border:none;background:#c31828;color:white;padding:14px 22px;font:bold 16px Arial,sans-serif;min-height:48px}
+button:hover{background:#a71422}
+button:disabled{background:#55585d;cursor:wait}
+button:focus-visible,a:focus-visible{outline:3px solid #2c83d9;outline-offset:3px}
+section{margin:26px 0 16px;border-top:2px solid #131416}
+article{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid #c6c6bf}
+article div{flex:1}
+h2{font-size:18px;line-height:1.3;margin:0 0 4px}
+small,output,aside,#notice{color:#55585d;font-size:15px}
+small{font-variant-numeric:tabular-nums;white-space:nowrap}
+svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+[data-state="good"]{color:#11633c}
+[data-state="error"]{color:#af1121}
+[data-state="info"]{color:#744910}
+#copy{background:#131416}
+#copy:hover{background:#36373b}
+#notice{display:block;margin:10px 0}
+textarea{width:100%;height:130px;padding:10px;font:16px/1.35 Arial,sans-serif}
+@media(max-width:440px){button{width:100%}article{gap:10px}strong{font-size:14px}a{font-size:14px}}
+</style>
+</head>
+<body>
+<header><div>
+  <strong>RT MARSOC</strong>
+  <a href="https://colin-ru.github.io/rt-marsoc/index.html?rt=direct" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Открыть сайт</a>
+</div></header>
+<main>
+  <h1>Проверка связи</h1>
+  <p>Если вместо сайта виден белый экран, запустите проверку в том же браузере. Она займёт до 12 секунд. Вход не нужен.</p>
+  <button id="start" type="button" disabled>Проверить связь</button>
+  <noscript><p>Для проверки откройте файл в браузере с включённым JavaScript.</p></noscript>
+  <section aria-label="Результаты" aria-live="polite">
+    <article id="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="17" rx="2"/><path d="M2 8h20M6 5.5h.2M9 5.5h.2M6 12h8M6 16h12"/></svg>
+      <div><h2>Главная страница</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+    <article id="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="18" rx="2"/><circle cx="8" cy="9" r="2"/><path d="m3 18 5-5 3 3 5-6 6 6"/></svg>
+      <div><h2>Фото с главной</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+    <article id="gallery">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h2M6 17.5h2"/></svg>
+      <div><h2>Сервер входа</h2><output>Ожидает проверки</output></div><small></small>
+    </article>
+  </section>
+  <aside>Проверяем только связь с сервером входа. Если браузер скрыл статус ответа, подтвердить его содержимое нельзя. Результат можно скопировать и передать администратору RT.</aside>
+  <div id="result" hidden>
+    <p id="tip"></p>
+    <button id="copy" type="button">Скопировать результат</button>
+    <span role="status" id="notice"></span>
+    <textarea id="manual" aria-label="Текст для копирования" hidden readonly></textarea>
+  </div>
+</main>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const start = byId('start'), manual = byId('manual');
+const config = {credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', redirect:'error'};
+
+async function page(signal) {
+  const response = await fetch('https://colin-ru.github.io/rt-marsoc/', {...config, signal});
+  if (!response.ok) return ['error', 'Сайт не получен · HTTP ' + response.status];
+  const html = await response.text();
+  return html.includes('id="homeView"') && html.includes('id="joinButton"') && html.includes('</html>')
+    ? ['good', 'Страница RT получена целиком']
+    : ['error', 'Получена другая или неполная страница'];
+}
+
+async function photo(signal) {
+  const response = await fetch('https://colin-ru.github.io/rt-marsoc/assets/home/hero-sm.webp', {...config, signal});
+  if (!response.ok) return ['error', 'Фото не получено · HTTP ' + response.status];
+  const url = URL.createObjectURL(await response.blob());
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return ['good', 'Фото загружено'];
+  } catch {
+    return ['error', 'Файл получен, но фото не открылось'];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function gallery(signal) {
+  const request = mode => fetch('https://zksrecaqanxufvhmyvid.supabase.co/functions/v1/gallery/health',
+    {...config, mode, redirect:mode === 'no-cors' ? 'follow' : 'error', signal});
+  let response;
+  try {
+    response = await request('cors');
+  } catch (error) {
+    if (signal.aborted) throw error;
+    response = await request('no-cors');
+  }
+  if (response.type === 'opaque' || !response.status)
+    return ['info', 'Ответ получен, код скрыт браузером'];
+  if (!response.ok) return ['error', 'Ответ сервера · HTTP ' + response.status];
+  return (await response.json()).ready === true ? ['good','Сервер отвечает'] : ['error','Неожиданный ответ'];
+}
+
+async function check(id, test) {
+  const row = byId(id), output = row.querySelector('output'), time = row.querySelector('small');
+  const controller = new AbortController();
+  const began = performance.now();
+  output.dataset.state = '';
+  output.textContent = 'Проверяем…';
+  time.textContent = '';
+  let timer;
+  const timeout = new Promise(resolve => {
+    timer = setTimeout(() => {
+      resolve(['error', 'Время ожидания истекло']);
+      controller.abort();
+    }, 12000);
+  });
+  let outcome;
+  try {
+    outcome = await Promise.race([test(controller.signal), timeout]);
+  } catch {
+    outcome = ['error', id === 'home' ? 'Не удалось загрузить фото' : 'Не удалось получить ответ'];
+  } finally {
+    clearTimeout(timer);
+  }
+  const [state, message] = outcome;
+  const elapsed = Math.round(performance.now() - began) + ' мс';
+  output.dataset.state = state;
+  output.textContent = message;
+  time.textContent = elapsed;
+  return {state, line: row.querySelector('h2').textContent + ' — ' + message + ' (' + elapsed + ')'};
+}
+
+start.disabled = false;
+start.onclick = async () => {
+  start.disabled = true;
+  start.textContent = 'Проверяем связь…';
+  byId('result').hidden = manual.hidden = true;
+  byId('notice').textContent = '';
+  const results = await Promise.all([check('page', page), check('home', photo), check('gallery', gallery)]);
+  manual.value = ['RT MARSOC — проверка связи', ...results.map(r => r.line)].join('\n');
+  byId('tip').textContent = results.some(r => r.state === 'error')
+    ? 'Сохраните результат и повторите проверку через другую сеть, например через мобильный интернет вместо Wi-Fi.'
+    : 'Откройте сайт по ссылке вверху. Если экран по-прежнему белый, передайте результат администратору RT.';
+  byId('result').hidden = false;
+  start.textContent = 'Проверить ещё раз';
+  start.disabled = false;
+};
+byId('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(manual.value);
+    byId('notice').textContent = 'Результат скопирован.';
+  } catch {
+    byId('notice').textContent = 'Скопируйте выделенный текст вручную.';
+    manual.hidden = false;
+    manual.focus();
+    manual.select();
+  }
+};
+</script>
+</body>
+</html>
